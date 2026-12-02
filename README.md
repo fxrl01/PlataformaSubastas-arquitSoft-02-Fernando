@@ -39,7 +39,8 @@ PlataformaSubastas-arquitSoft-02-Fernando/
 │   │   ├── enfoque-aquitectonico.md
 │   │   ├── livebid-arquitectura.architecture.json
 │   │   └── livebid-arquitectura.html       # Diagrama interactivo explorable
-│   ├── 03-diseño-de-software/              # SDD: diseño interno de módulos, patrones GoF/Cloud y SOLID
+│   ├── 03-diseño-de-software/              # SDD: diseño interno, BD/caché, patrones GoF/Cloud y SOLID
+│   │   ├── analisis-bd-y-estrategia-cache.md
 │   │   └── diseño-interno/
 │   │       ├── diseño-interno-de-modulos.md
 │   │       ├── patrones-de-diseño.md
@@ -63,11 +64,25 @@ PlataformaSubastas-arquitSoft-02-Fernando/
 │   └── boilerplate-clean-arquitecture/     # Cliente Web SPA (public/) + Referencia histórica TypeScript
 │       ├── public/                         # Interfaz SPA reactiva por rol (index.html, app.js, styles.css)
 │       └── src/app/                        # Prototipo inicial de reglas de dominio en TypeScript
+├── specs/                                  # 24 especificaciones incrementales SDD (001 a 024)
+├── tests/                                  # Laboratorio Integral de Calidad 360° (7 suites + runner maestro)
+│   ├── coverage/                           # Cobertura unificada Go (-race) + Jest (100% global)
+│   ├── e2e/                                # Flujo transaccional real con 2 navegadores + WS + Merkle
+│   ├── ui/                                 # Modo Claro/Oscuro, WCAG 2.2 y barra móvil desde 320px
+│   ├── security/                           # Pentesting OWASP DAST (401, 403, 429, 413, XSS/SQLi)
+│   ├── load/                               # Rampas k6 progresivas (155, 2,000 y 5,000 VUs)
+│   ├── stress/                             # Estrés por pico súbito Anti-Sniping (k6 Spike)
+│   ├── resilience/                         # Chaos/Failover HA (caída en caliente con 0% downtime)
+│   └── run-all-tests.sh                    # Ejecutor maestro automatizado de las suites
+├── deploy/
+│   └── azure/                              # Aprovisionamiento automático VM Azure + Túnel/DNS Cloudflare
+├── .github/workflows/                      # 5 pipelines CI, CD GHCR/Azure, DevSecOps Trivy, Unit Matrix y k6
 ├── docker/
-│   └── init.sql                            # Esquema DDL relacional ACID en PostgreSQL 16
-├── docker-compose.yml                      # Orquestación de livebid-api, livebid-postgres y livebid-redis
-├── Dockerfile                              # Build multi-stage de Go (< 30 MB RAM)
-├── .env.example                            # Plantilla de variables de entorno
+│   ├── init.sql                            # Esquema DDL relacional ACID en PostgreSQL 16
+│   └── nginx/nginx.conf                    # Reverse Proxy least_conn, caché HTTP y failover instantáneo
+├── docker-compose.yml                      # Clúster HA: Nginx + 2 Réplicas Go + PgBouncer + Postgres + Redis
+├── Dockerfile                              # Build multi-stage sin privilegios (USER livebiduser)
+├── .env.example                            # Plantilla completa de variables locales y de producción
 └── README.md
 ```
 
@@ -84,41 +99,42 @@ PlataformaSubastas-arquitSoft-02-Fernando/
 
 ---
 
-## ⚙️ Estado de Implementación (6 Módulos Operativos)
+## ⚙️ Estado de Implementación (7 Módulos Operativos)
 
-El backend principal en Go ([`tecnologia/livebid-backend`](tecnologia/livebid-backend)) implementa de extremo a extremo los **6 módulos arquitectónicos**:
+El backend principal en Go ([`tecnologia/livebid-backend`](tecnologia/livebid-backend)) y el cliente SPA responsivo implementan de extremo a extremo los **7 módulos arquitectónicos**:
 
-1. **M1 — Identidad, Roles (`RBAC`) y KYC:** Registro con rol solicitado, login con JWT + Refresh Tokens, `BootstrapAdmin` automático y panel de administración (`/api/v1/admin/users/*`).
-2. **M2 — Catálogo, Encargado Oficial y Ficha del Lote:** Creación de subastas, asignación de Martillero (`PUT /encargado`), subida de imágenes referenciales y peritaje (`PUT /detalles-lote` en `JSONB`) y cierre automático de vencidas (`AuctionScheduler`).
+1. **M1 — Identidad, Roles (`RBAC`), Perfil y KYC:** Registro con rol solicitado, login con JWT + Refresh Tokens, edición de perfil (`PATCH /api/v1/auth/me`), `BootstrapAdmin` y panel administrativo (`/api/v1/admin/users/*`).
+2. **M2 — Cronograma, Catálogo y Ficha del Lote:** Creación de bienes con fotografías, asignación de Martillero (`PUT /encargado`), peritaje en `JSONB` (`PUT /detalles-lote`) y cierre automático (`AuctionScheduler`).
 3. **M3 — Custodia de Garantías (Stripe `PaymentIntents` Hold & Web3):** Pre-autorización bancaria (`POST /garantias/stripe-intent`), confirmación (`POST /garantias`), liquidación al cierre (`Capture` al ganador / `Cancel` a perdedores) y receptor firmado (`POST /api/v1/webhooks/stripe`).
-4. **M4 — Motor de Pujas en Tiempo Real y Anti-Sniping:** Exclusión mutua en Redis (`SETNX`), persistencia transaccional con `Idempotency-Key`, extensión automática de `+30s` en los últimos `15s` y difusión WebSocket por sala (`/ws/subastas/{id}`).
-5. **M5 — Riesgo IA, Enrutador Multi-Modelo y Auto-Puja:** Evaluación con Google Gemini bajo `CircuitBreaker`, cambio de modelo en caliente (`PATCH /api/v1/admin/ia/modelo`), detector asíncrono de colusión y delegación de agentes (`POST /agentes-ia/delegar`).
+4. **M4 — Motor de Pujas en Tiempo Real y Anti-Sniping:** Exclusión mutua en Redis (`SETNX`), persistencia transaccional con `Idempotency-Key`, extensión automática de `+30s` en los últimos `15s` y difusión WebSocket sin asignaciones dinámicas por sala (`/ws/subastas/{id}`).
+5. **M5 — Riesgo IA, Asistente Contextual Gemini y Auto-Puja:** Evaluación con Google Gemini bajo `CircuitBreaker`, asistente conversacional (`/api/v1/ia/asistente`), cambio de modelo en caliente y delegación de agentes.
 6. **M6 — Auditoría Criptográfica y Web3:** Verificación de firmas `EIP-712` y generación de certificados de integridad con `MerkleRoot` y `MerkleProof` (`GET /auditoria-web3`).
+7. **M7 — Comunidad Social, Vitrina Sanitizada y Sala Interactiva:** Muro social persistido en PostgreSQL (`/api/v1/social/posts`), vitrina pública de vendedores sin datos privados (`/api/v1/vendedores/{id}/vitrina`), alertas y chat/reacciones en vivo por WebSocket.
 
 ---
 
-## 🧪 Ejecución de Pruebas y Entorno Local
+## 🧪 Ejecución del Clúster, Laboratorio de Calidad 360° y Nube (Azure + Cloudflare)
 
-### 1. Ejecutar Pruebas Unitarias y de Integración del Backend Go
-
-```bash
-cd tecnologia/livebid-backend
-go test -v ./...
-```
-
-### 2. Levantar el Ecosistema Completo con Docker Compose
+### 1. Levantar el Clúster Completo de 6 Contenedores
 
 ```bash
 cp .env.example .env
-docker compose up --build -d
+docker compose up --build -d --wait
 ```
 
-### 3. Pruebas de Referencia Histórica (Prototipo TypeScript)
+### 2. Ejecutar Todas las Suites de Calidad 360° (Cobertura + E2E + UI/WCAG + OWASP + Spike + Failover)
 
 ```bash
-cd tecnologia/boilerplate-clean-arquitecture
-node --experimental-strip-types src/app/pruebas/subasta.pruebas.ts
+bash tests/run-all-tests.sh
 ```
+
+### 3. Exponer en Público con HTTPS/WSS vía Cloudflare o Aprovisionar VM en Microsoft Azure
+
+- **Túnel HTTPS instantáneo con Cloudflare (sin configurar dominio previo):**
+  ```bash
+  bash deploy/azure/start-cloudflare-tunnel.sh
+  ```
+- **Guía y script automático para VM Ubuntu en Microsoft Azure (\$100 Student):** ver [`deploy/azure/README.md`](deploy/azure/README.md).
 
 ---
 
