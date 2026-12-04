@@ -154,6 +154,16 @@ func (r *CachedUserRepository) UpdateProfile(ctx context.Context, id, name, phon
 	return nil
 }
 
+func (r *CachedUserRepository) UpdatePasswordHash(ctx context.Context, id, passwordHash string) error {
+	if updater, ok := r.inner.(domain.PasswordHashUpdater); ok {
+		if err := updater.UpdatePasswordHash(ctx, id, passwordHash); err != nil {
+			return err
+		}
+		r.Invalidate(id)
+	}
+	return nil
+}
+
 func (r *CachedUserRepository) Invalidate(id string) {
 	r.invalidateLocal(id)
 	if r.redisClient != nil && id != "" {

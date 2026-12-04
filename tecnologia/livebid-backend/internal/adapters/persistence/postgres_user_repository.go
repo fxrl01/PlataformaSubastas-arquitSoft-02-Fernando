@@ -173,3 +173,17 @@ func (r *PostgresUserRepository) UpdateProfile(ctx context.Context, id, name, ph
 	}
 	return nil
 }
+
+func (r *PostgresUserRepository) UpdatePasswordHash(ctx context.Context, id, passwordHash string) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+		passwordHash, id,
+	)
+	if err != nil {
+		return fmt.Errorf("update user password hash: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}

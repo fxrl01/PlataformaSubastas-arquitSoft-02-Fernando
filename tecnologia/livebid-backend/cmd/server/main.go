@@ -139,8 +139,9 @@ func main() {
 	adminEmail := envStr("ADMIN_BOOTSTRAP_EMAIL", "admin@livebid.pe")
 	adminPass := envStr("ADMIN_BOOTSTRAP_PASSWORD", "AdminLiveBid2026!")
 	if appEnv == "production" && adminPass == "AdminLiveBid2026!" {
-		log.Println("SEGURIDAD: APP_ENV=production detectado con contraseña demo por defecto; se omite bootstrap automático hasta definir ADMIN_BOOTSTRAP_PASSWORD fuerte.")
-	} else if adminView, err := authService.BootstrapAdmin(context.Background(), "Administrador General LiveBid", adminEmail, adminPass); err != nil {
+		log.Println("AVISO SEGURIDAD: APP_ENV=production usa contraseña inicial por defecto; se recomienda personalizar ADMIN_BOOTSTRAP_PASSWORD en .env.")
+	}
+	if adminView, err := authService.BootstrapAdmin(context.Background(), "Administrador General LiveBid", adminEmail, adminPass); err != nil {
 		log.Printf("advertencia en bootstrap de admin: %v", err)
 	} else {
 		log.Printf("Cuenta ADMIN verificada y activa: %s (ID: %s)", adminView.Email, adminView.ID)

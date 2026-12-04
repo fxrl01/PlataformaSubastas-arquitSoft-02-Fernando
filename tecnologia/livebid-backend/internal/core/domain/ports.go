@@ -25,6 +25,11 @@ type UserProfileUpdater interface {
 	UpdateProfile(ctx context.Context, id, name, phone, documentID, walletAddress, bio string) error
 }
 
+// PasswordHashUpdater sincroniza el hash de contraseña (ej. rotación de ADMIN_BOOTSTRAP_PASSWORD).
+type PasswordHashUpdater interface {
+	UpdatePasswordHash(ctx context.Context, id, passwordHash string) error
+}
+
 // SocialComment representa un comentario dentro de una publicación de la comunidad.
 type SocialComment struct {
 	ID         string    `json:"id"`

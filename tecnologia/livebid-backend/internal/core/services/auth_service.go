@@ -120,6 +120,14 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 	}
 	existing, err := s.users.FindByEmail(ctx, email)
 	if err == nil && existing != nil {
+		if s.hasher.Compare(existing.PasswordHash, password) != nil {
+			if newHash, hErr := s.hasher.Hash(password); hErr == nil {
+				if pwdRepo, ok := s.users.(domain.PasswordHashUpdater); ok {
+					_ = pwdRepo.UpdatePasswordHash(ctx, existing.ID, newHash)
+				}
+				existing.PasswordHash = newHash
+			}
+		}
 		if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
 			if existing.Role != domain.RoleAdmin {
 				_ = adminRepo.UpdateRole(ctx, existing.ID, domain.RoleAdmin)

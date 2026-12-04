@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261126-v6">
+  <link rel="stylesheet" href="/styles.css?v=20261204-v7">
 </head>
 
 <body>
@@ -67,8 +67,9 @@
           </button>
 
           <button type="button" class="btn-nav-module admin-only-btn hidden" id="btnOpenAdminModal"
-            title="Aprobar y verificar cuentas registradas">
-            <span aria-hidden="true">🛡️</span> <span class="nav-btn-text">Administración</span>
+            title="Designar roles, verificar cuentas KYC y aprobar bienes consignados">
+            <span aria-hidden="true">🛡️</span> <span class="nav-btn-text" id="adminBtnNavText">Administración</span>
+            <span class="notif-count-dot hidden" id="adminPendingBadge">0</span>
             <span id="adminRoleIndicator" class="sr-only">ADMIN</span>
           </button>
 
@@ -230,6 +231,7 @@
               <span id="lotCertLinkWrap">TASACIÓN Y AUTENTICIDAD VERIFICADAS</span>
             </div>
           </div>
+          <div class="lot-gallery-thumbs hidden" id="lotGalleryThumbs" role="group" aria-label="Fotografías del bien"></div>
         </div>
 
         <div class="item-info">
@@ -750,8 +752,9 @@
 
       <div class="form-group">
         <label for="loginEmail">Correo Electrónico</label>
-        <span id="loginEmailHint" class="field-hint">Usa el correo registrado en tu cuenta.</span>
-        <input type="email" id="loginEmail" required placeholder="nombre@correo.com" autocomplete="email"
+        <span id="loginEmailHint" class="field-hint">Usa el correo registrado en tu cuenta (ej. admin@livebid.pe para Administración).</span>
+        <input type="email" id="loginEmail" name="email" required placeholder="nombre@correo.com" autocomplete="email"
+          autocorrect="off" autocapitalize="none" spellcheck="false"
           aria-describedby="loginEmailHint" data-error="loginEmailError" autofocus>
         <div id="loginEmailError" class="error-msg">
           <span role="img" aria-label="Error">❌</span> Ingresa un correo válido (ejemplo: tu@correo.com).
@@ -760,14 +763,18 @@
 
       <div class="form-group">
         <label for="loginPassword">Contraseña</label>
-        <input type="password" id="loginPassword" required placeholder="Ingresa tu contraseña"
-          autocomplete="current-password" data-error="loginPasswordError">
+        <div class="pwd-input-wrap">
+          <input type="password" id="loginPassword" name="password" required placeholder="Ingresa tu contraseña"
+            autocomplete="current-password" data-error="loginPasswordError">
+          <button type="button" class="btn-pwd-toggle" data-toggle-pwd="loginPassword" aria-pressed="false"
+            aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+        </div>
         <div id="loginPasswordError" class="error-msg">
           <span role="img" aria-label="Error">❌</span> Ingresa tu contraseña para continuar.
         </div>
       </div>
 
-      <div id="authFeedbackMsg" class="dialog-feedback hidden"></div>
+      <div id="authFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
 
       <div class="dialog-footer">
         <button type="submit" class="btn-gold-primary">Iniciar Sesión</button>
@@ -791,7 +798,8 @@
         </div>
         <div class="form-group">
           <label for="regEmail">Correo Electrónico</label>
-          <input type="email" id="regEmail" required placeholder="elena@correo.pe" autocomplete="email"
+          <input type="email" id="regEmail" name="email" required placeholder="elena@correo.pe" autocomplete="email"
+            autocorrect="off" autocapitalize="none" spellcheck="false"
             data-error="regEmailError">
           <div id="regEmailError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Ingresa un correo válido.
@@ -803,8 +811,12 @@
         <div class="form-group">
           <label for="regPassword">Crear Contraseña</label>
           <span id="regPasswordHint" class="field-hint">Mínimo 8 caracteres.</span>
-          <input type="password" id="regPassword" required minlength="8" placeholder="Al menos 8 caracteres"
-            autocomplete="new-password" aria-describedby="regPasswordHint" data-error="regPasswordError">
+          <div class="pwd-input-wrap">
+            <input type="password" id="regPassword" name="password" required minlength="8" placeholder="Al menos 8 caracteres"
+              autocomplete="new-password" aria-describedby="regPasswordHint" data-error="regPasswordError">
+            <button type="button" class="btn-pwd-toggle" data-toggle-pwd="regPassword" aria-pressed="false"
+              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+          </div>
           <div id="regPasswordError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> La contraseña debe tener mínimo 8 caracteres.
           </div>
@@ -871,13 +883,21 @@
     <form id="lotDetailsForm" class="dialog-form">
       <div class="image-upload-zone">
         <div class="image-preview-box">
-          <img id="lotUploadPreviewImg" src="" alt="Vista previa" class="hidden" />
+          <img id="lotUploadPreviewImg" src="" alt="Vista previa principal" class="hidden" />
           <span id="lotUploadPlaceholder">Sin fotografía</span>
         </div>
         <div class="image-upload-controls">
-          <label for="lotImageFileInput" class="btn-file-upload">📷 Elegir Fotografía de mi Dispositivo</label>
-          <input type="file" id="lotImageFileInput" accept="image/*" class="sr-only">
-          <input type="url" id="lotImageUrlInput" placeholder="O pega un enlace directo de imagen (https://...)">
+          <div class="upload-actions-row">
+            <label for="lotImageFileInput" class="btn-file-upload">📷 Subir Fotos desde Celular o PC (máx. 5)</label>
+            <input type="file" id="lotImageFileInput" name="lot_images" accept="image/*" multiple class="sr-only">
+            <span class="field-hint" id="lotImagesCounterHint">0 / 5 fotos cargadas</span>
+          </div>
+          <div class="url-add-row">
+            <input type="url" id="lotImageUrlInput" name="lot_image_url" autocorrect="off" autocapitalize="none" spellcheck="false"
+              placeholder="O pega enlace directo de imagen (https://...)">
+            <button type="button" class="btn-pill-quick" id="btnAddLotImageUrl">＋ Añadir URL</button>
+          </div>
+          <div id="lotEditThumbsList" class="upload-thumbs-strip" aria-live="polite"></div>
         </div>
       </div>
 
@@ -965,10 +985,15 @@
     </form>
 
     <form id="newAuctionForm" class="dialog-form hidden">
+      <div class="seller-guide-banner">
+        <strong>📋 Flujo Oficial de Consignación y Verificación</strong>
+        <span><strong>1. Vendedor</strong> sube fotos reales, precio y documentación → <strong>2. Martillero o Admin</strong> revisa y verifica autenticidad → <strong>3. Sala en Vivo</strong> abre ofertas protegidas.</span>
+      </div>
+
       <div class="form-row-2">
         <div class="form-group">
           <label for="newSubTitulo">Nombre del Bien u Objeto de Valor</label>
-          <input type="text" id="newSubTitulo" required placeholder="Ej. Reloj Rolex Daytona • Oro 18k"
+          <input type="text" id="newSubTitulo" name="titulo" required placeholder="Ej. Reloj Rolex Daytona • Oro 18k"
             data-error="newSubTituloError">
           <div id="newSubTituloError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Escribe el nombre del bien a subastar.
@@ -976,7 +1001,7 @@
         </div>
         <div class="form-group">
           <label for="newSubPrecioBase">Precio Base de Salida (S/.)</label>
-          <input type="number" id="newSubPrecioBase" required min="100" step="100" value="35000"
+          <input type="number" id="newSubPrecioBase" name="precio_base" required min="100" step="100" value="35000"
             data-error="newSubPrecioError">
           <div id="newSubPrecioError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Indica un precio mayor o igual a S/. 100.
@@ -987,7 +1012,7 @@
       <div class="form-row-2">
         <div class="form-group">
           <label for="newSubCategoria">Categoría</label>
-          <select id="newSubCategoria" name="newSubCategoria" class="brand-select">
+          <select id="newSubCategoria" name="categoria" class="brand-select">
             <option value="VEHICULOS_COLECCION">Vehículos y Autos Especiales</option>
             <option value="RELOJERIA_Y_JOYAS">Alta Relojería y Joyería</option>
             <option value="ARTE_Y_ANTIGUEDADES">Arte, Pintura y Antigüedades</option>
@@ -997,108 +1022,166 @@
         </div>
         <div class="form-group">
           <label for="newSubUbicacion">Ciudad / Exhibición</label>
-          <input type="text" id="newSubUbicacion" value="San Isidro, Lima">
+          <input type="text" id="newSubUbicacion" name="ubicacion" value="San Isidro, Lima">
         </div>
       </div>
 
       <div class="form-group">
         <label for="newSubDesc">Descripción y Estado de Conservación</label>
-        <textarea id="newSubDesc" rows="2" required
-          placeholder="Detalla materiales, año, procedencia y estado..."></textarea>
+        <textarea id="newSubDesc" name="descripcion" rows="2" required
+          placeholder="Detalla materiales, año, número de serie, procedencia y estado..."></textarea>
       </div>
 
       <div class="form-row-2">
         <div class="form-group">
           <label for="newSubReserva">Precio de Reserva (S/. - Opcional)</label>
-          <input type="number" id="newSubReserva" min="0" step="100" placeholder="Opcional">
+          <input type="number" id="newSubReserva" name="precio_reserva" min="0" step="100" placeholder="Opcional">
         </div>
         <div class="form-group">
           <label for="newSubDuracionMin">Duración en Cronograma (Minutos)</label>
-          <input type="number" id="newSubDuracionMin" required min="5" max="1440" value="60">
+          <input type="number" id="newSubDuracionMin" name="duracion_minutos" required min="5" max="1440" value="60">
         </div>
+      </div>
+
+      <div class="form-group">
+        <label for="newSubCertUrl">Certificado de Autenticidad / Tasación o Factura (URL Opcional)</label>
+        <input type="url" id="newSubCertUrl" name="certificado_url" autocorrect="off" autocapitalize="none" spellcheck="false"
+          placeholder="https://... (opcional)">
       </div>
 
       <div class="image-upload-zone">
         <div class="image-preview-box">
-          <img id="newSubPreviewImg" src="" alt="Vista previa" class="hidden" />
+          <img id="newSubPreviewImg" src="" alt="Vista previa principal" class="hidden" />
           <span id="newSubPreviewPlaceholder">Vista previa</span>
         </div>
         <div class="image-upload-controls">
-          <label for="newSubImageFile" class="btn-file-upload">📷 Subir Fotografía del Bien</label>
-          <input type="file" id="newSubImageFile" accept="image/*" class="sr-only">
-          <input type="url" id="newSubImageUrl" placeholder="O pega enlace de imagen (https://...)">
+          <div class="upload-actions-row">
+            <label for="newSubImageFile" class="btn-file-upload">📷 Subir Fotografías del Bien (hasta 5)</label>
+            <input type="file" id="newSubImageFile" name="new_lot_images" accept="image/*" multiple class="sr-only">
+            <span class="field-hint" id="newSubImagesCounterHint">0 / 5 fotos cargadas</span>
+          </div>
+          <div class="url-add-row">
+            <input type="url" id="newSubImageUrl" name="new_lot_image_url" autocorrect="off" autocapitalize="none" spellcheck="false"
+              placeholder="O pega enlace de imagen (https://...)">
+            <button type="button" class="btn-pill-quick" id="btnAddNewSubImageUrl">＋ Añadir URL</button>
+          </div>
+          <div id="newSubThumbsList" class="upload-thumbs-strip" aria-live="polite"></div>
         </div>
       </div>
 
+      <label class="inline-check-row" id="newSubAutoVerifyRow">
+        <input type="checkbox" id="newSubAutoVerify" name="auto_verify" checked>
+        <span>Verificar y activar inmediatamente en Sala en Vivo <em>(exclusivo Martillero / Administrador)</em></span>
+      </label>
+
       <div class="dialog-footer">
-        <button type="submit" class="btn-gold-primary">Publicar Bien e Iniciar Subasta</button>
+        <button type="submit" class="btn-gold-primary" id="btnSubmitNewAuction">Registrar Bien para Subasta</button>
       </div>
     </form>
   </dialog>
 
   <!-- =========================================================================
-       MODAL 3: ADMINISTRACIÓN Y VERIFICACIÓN DE CUENTAS (ADMIN)
+       MODAL 3: GOBERNANZA DE CUENTAS (ADMIN) Y CURADURÍA DE BIENES (ADMIN / MARTILLERO)
        ========================================================================= -->
   <dialog id="adminDialog" class="luxury-dialog dialog-xl" closedby="any" aria-labelledby="adminDialogTitle">
     <div class="dialog-header">
       <div>
-        <span class="dialog-eyebrow">VERIFICACIÓN DE CUENTAS</span>
-        <h2 id="adminDialogTitle">Directorio de Usuarios y Aprobación de Perfiles</h2>
+        <span class="dialog-eyebrow">GOBERNANZA, ROLES KYC Y CURADURÍA OFICIAL</span>
+        <h2 id="adminDialogTitle">Panel de Administración y Verificación</h2>
       </div>
       <form method="dialog">
         <button type="submit" class="btn-close-dialog" aria-label="Cerrar administración">✕</button>
       </form>
     </div>
 
-    <div class="admin-toolbar">
-      <div class="admin-filters">
-        <label for="adminFilterRole">Perfil:</label>
-        <select id="adminFilterRole" name="adminFilterRole" class="brand-select">
-          <option value="">Todos</option>
-          <option value="POSTOR">Comprador (POSTOR)</option>
-          <option value="VENDEDOR">Vendedor (VENDEDOR)</option>
-          <option value="MARTILLERO">Martillero (MARTILLERO)</option>
-          <option value="ADMIN">Administrador (ADMIN)</option>
-        </select>
+    <div class="dialog-tabs" id="adminModalTabs">
+      <button type="button" class="dialog-tab active" data-admin-tab="usuarios" id="tabBtnAdminUsers">
+        👥 Usuarios, Roles y KYC
+      </button>
+      <button type="button" class="dialog-tab" data-admin-tab="lotes" id="tabBtnAdminLots">
+        🏛️ Verificación de Bienes (<span id="pendingLotsCountText">0</span> pendientes)
+      </button>
+    </div>
 
-        <label for="adminFilterStatus">Estado:</label>
-        <select id="adminFilterStatus" name="adminFilterStatus" class="brand-select">
-          <option value="">Todos</option>
-          <option value="PENDIENTE">Pendientes</option>
-          <option value="ACTIVO">Activos</option>
-          <option value="SUSPENDIDO">Suspendidos</option>
-          <option value="BLOQUEADO">Bloqueados</option>
-        </select>
+    <div id="adminFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
+
+    <div id="adminUsersSection">
+      <div class="admin-toolbar">
+        <div class="admin-filters">
+          <label for="adminFilterRole">Perfil:</label>
+          <select id="adminFilterRole" name="adminFilterRole" class="brand-select">
+            <option value="">Todos</option>
+            <option value="POSTOR">Comprador (POSTOR)</option>
+            <option value="VENDEDOR">Vendedor (VENDEDOR)</option>
+            <option value="MARTILLERO">Martillero (MARTILLERO)</option>
+            <option value="ADMIN">Administrador (ADMIN)</option>
+          </select>
+
+          <label for="adminFilterStatus">Estado:</label>
+          <select id="adminFilterStatus" name="adminFilterStatus" class="brand-select">
+            <option value="">Todos</option>
+            <option value="PENDIENTE">Pendientes</option>
+            <option value="ACTIVO">Activos</option>
+            <option value="SUSPENDIDO">Suspendidos</option>
+            <option value="BLOQUEADO">Bloqueados</option>
+          </select>
+        </div>
+
+        <div class="admin-toolbar-actions">
+          <a href="/swagger" target="_blank" rel="noopener noreferrer"
+            class="btn-pill-quick localhost-dev-only hidden" id="btnOpenSwaggerDocs"
+            style="text-decoration:none;"
+            title="Consola técnica OpenAPI exclusiva para Administrador en entorno local">
+            📄 Ver OpenAPI (/swagger)
+          </a>
+          <button type="button" class="btn-pill-quick" id="btnRefreshUsers">Actualizar Lista</button>
+        </div>
       </div>
 
-      <div class="admin-toolbar-actions">
-        <a href="/swagger" target="_blank" rel="noopener noreferrer"
-          class="btn-pill-quick localhost-dev-only hidden" id="btnOpenSwaggerDocs"
-          style="text-decoration:none;"
-          title="Consola técnica OpenAPI exclusiva para Administrador en entorno local">
-          📄 Ver OpenAPI (/swagger)
-        </a>
-        <button type="button" class="btn-pill-quick" id="btnRefreshUsers">Actualizar Lista</button>
+      <div tabindex="0" role="region" aria-labelledby="admin-users-caption" class="table-wrapper">
+        <table class="admin-users-table">
+          <caption id="admin-users-caption" class="sr-only">Usuarios registrados y verificación</caption>
+          <thead>
+            <tr>
+              <th>Usuario / Correo</th>
+              <th>Documento / Teléfono</th>
+              <th>Solicitado</th>
+              <th>Designar Rol</th>
+              <th>Estado / KYC</th>
+              <th>Acciones de Gobernanza</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersTableBody"></tbody>
+        </table>
       </div>
     </div>
 
-    <div id="adminFeedbackMsg" class="dialog-feedback hidden"></div>
+    <div id="adminLotsSection" class="hidden">
+      <div class="admin-toolbar">
+        <p class="field-hint" style="margin:0;">
+          Revisa las fotografías, precio base y ficha de los bienes consignados por <strong>Vendedores</strong> antes de autorizar su salida a Sala en Vivo.
+        </p>
+        <div class="admin-toolbar-actions">
+          <button type="button" class="btn-pill-quick" id="btnRefreshPendingLots">Actualizar Bienes</button>
+        </div>
+      </div>
 
-    <div tabindex="0" role="region" aria-labelledby="admin-users-caption" class="table-wrapper">
-      <table class="admin-users-table">
-        <caption id="admin-users-caption" class="sr-only">Usuarios registrados y verificación</caption>
-        <thead>
-          <tr>
-            <th>Usuario / Correo</th>
-            <th>Documento / Teléfono</th>
-            <th>Solicitado</th>
-            <th>Asignado</th>
-            <th>Estado</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody id="adminUsersTableBody"></tbody>
-      </table>
+      <div tabindex="0" role="region" aria-labelledby="admin-lots-caption" class="table-wrapper">
+        <table class="admin-users-table">
+          <caption id="admin-lots-caption" class="sr-only">Bienes consignados y estado de verificación</caption>
+          <thead>
+            <tr>
+              <th>Fotografía y Bien</th>
+              <th>Categoría / Exhibición</th>
+              <th>Precio Base / Reserva</th>
+              <th>Consignación / Perito</th>
+              <th>Estado</th>
+              <th>Verificación Oficial</th>
+            </tr>
+          </thead>
+          <tbody id="adminLotsTableBody"></tbody>
+        </table>
+      </div>
     </div>
   </dialog>
 
@@ -1227,7 +1310,7 @@
     </div>
   </dialog>
 
-  <script src="/app.js?v=20261126-v5"></script>
+  <script src="/app.js?v=20261204-v7"></script>
 </body>
 
 </html>

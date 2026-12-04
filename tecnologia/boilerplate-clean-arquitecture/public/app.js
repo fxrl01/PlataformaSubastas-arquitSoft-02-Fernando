@@ -63,6 +63,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     usuarioActual: savedUser,
     imagenReferencialDataUrl: '',
     nuevaSubastaImagenDataUrl: '',
+    lotEditGallery: [],
+    nuevaSubastaGallery: [],
+    adminActiveTab: 'usuarios',
     stripeIntentActual: null,
     garantiaActiva: null,
     tiempoSegundos: 120,
@@ -374,20 +377,55 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `Oferta líder registrada (${obtenerPaletaAnonima(state.postorLiderId)})`;
   }
 
+  function actualizarContadoresCuraduria() {
+    const pendientes = state.subastas.filter((s) => s.estado === 'PENDIENTE').length;
+    const countTxt = document.getElementById('pendingLotsCountText');
+    if (countTxt) countTxt.textContent = String(pendientes);
+    const navDot = document.getElementById('adminPendingBadge');
+    if (navDot) {
+      navDot.textContent = String(pendientes);
+      navDot.classList.toggle('hidden', pendientes === 0);
+    }
+  }
+
   function aplicarPermisosVisualesPorRol() {
     const autenticado = Boolean(state.authToken && state.usuarioActual);
     const rol = obtenerRolUsuario();
 
     const esAdmin = autenticado && rol === 'ADMIN';
+    const puedeCuraduria = autenticado && ['ADMIN', 'MARTILLERO'].includes(rol);
     const puedeGestionarLote = autenticado && ['VENDEDOR', 'MARTILLERO', 'ADMIN'].includes(rol);
     const puedeUsarMartillo = autenticado && ['MARTILLERO', 'ADMIN'].includes(rol);
 
-    document.getElementById('btnOpenAdminModal')?.classList.toggle('hidden', !esAdmin);
+    document.getElementById('btnOpenAdminModal')?.classList.toggle('hidden', !puedeCuraduria);
+    const adminNavTxt = document.getElementById('adminBtnNavText');
+    if (adminNavTxt) adminNavTxt.textContent = esAdmin ? 'Administración' : 'Curaduría';
+    document.getElementById('tabBtnAdminUsers')?.classList.toggle('hidden', !esAdmin);
+
     document.getElementById('btnOpenLotModal')?.classList.toggle('hidden', !puedeGestionarLote);
     document.getElementById('btnQuickUploadImage')?.classList.toggle('hidden', !puedeGestionarLote);
-    document.getElementById('btnEditEncargadoQuick')?.classList.toggle('hidden', !puedeGestionarLote);
+    document.getElementById('btnEditEncargadoQuick')?.classList.toggle('hidden', !puedeUsarMartillo);
     document.getElementById('gavelConsoleSection')?.classList.toggle('hidden', !puedeUsarMartillo);
     elBtnLogoutUser?.classList.toggle('hidden', !autenticado);
+
+    const autoVerifyRow = document.getElementById('newSubAutoVerifyRow');
+    const autoVerifyChk = document.getElementById('newSubAutoVerify');
+    const submitNewBtn = document.getElementById('btnSubmitNewAuction');
+    if (autoVerifyRow && autoVerifyChk) {
+      autoVerifyRow.classList.toggle('hidden', !puedeUsarMartillo);
+      if (!puedeUsarMartillo) {
+        autoVerifyChk.checked = false;
+      } else if (!autoVerifyChk.dataset.touched) {
+        autoVerifyChk.checked = true;
+      }
+    }
+    if (submitNewBtn) {
+      submitNewBtn.textContent = puedeUsarMartillo && autoVerifyChk?.checked
+        ? 'Publicar Bien e Iniciar Subasta'
+        : 'Enviar Bien a Verificación Oficial';
+    }
+
+    actualizarContadoresCuraduria();
 
     const socialHint = document.getElementById('socialComposerAuthHint');
     if (socialHint) {
@@ -561,7 +599,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const q = state.scheduleQuery.trim().toLowerCase();
     const filtradas = state.subastas.filter((s) => {
       const estado = s.estado || 'ACTIVA';
-      if (state.scheduleStatus === 'EN_VIVO' && estado === 'CERRADA') return false;
+      if (state.scheduleStatus === 'EN_VIVO' && (estado === 'CERRADA' || estado === 'PENDIENTE')) return false;
       if (state.scheduleStatus === 'CERRADAS' && estado !== 'CERRADA') return false;
       if (!q) return true;
       const texto = `${s.titulo || ''} ${s.descripcion || ''} ${s.detalles_lote?.categoria || ''} ${s.detalles_lote?.ubicacion || ''}`.toLowerCase();
@@ -589,8 +627,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       const timeBanner = document.createElement('div');
       timeBanner.className = 'schedule-time-banner';
       const estadoSpan = document.createElement('span');
-      estadoSpan.className = `card-state-pill ${estado === 'CERRADA' ? 'closed' : 'live'}`;
-      estadoSpan.textContent = estado === 'CERRADA' ? '🏁 Finalizada' : '🟢 En Vivo';
+      if (estado === 'CERRADA') {
+        estadoSpan.className = 'card-state-pill closed';
+        estadoSpan.textContent = '🏁 Finalizada';
+      } else if (estado === 'PENDIENTE') {
+        estadoSpan.className = 'card-state-pill pending';
+        estadoSpan.textContent = '⏳ En Verificación';
+      } else {
+        estadoSpan.className = 'card-state-pill live';
+        estadoSpan.textContent = '🟢 En Vivo';
+      }
       const cierreSpan = document.createElement('span');
       cierreSpan.textContent = `Cierre: ${formatearFechaCorta(s.cierre)}`;
       timeBanner.append(estadoSpan, cierreSpan);
@@ -627,7 +673,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const enterBtn = document.createElement('button');
       enterBtn.type = 'button';
       enterBtn.className = 'btn-enter-lot';
-      enterBtn.textContent = estado === 'CERRADA' ? 'Ver Resultado' : 'Entrar a Sala';
+      enterBtn.textContent = estado === 'CERRADA' ? 'Ver Resultado' : (estado === 'PENDIENTE' ? 'Ver Ficha en Revisión' : 'Entrar a Sala');
       enterBtn.addEventListener('click', () => irASalaDeBien(s.id));
 
       footer.append(watchBtn, enterBtn);
@@ -716,8 +762,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       cat.className = 'card-cat-tag';
       cat.textContent = formatearCategoriaHumana(det.categoria);
       const pill = document.createElement('span');
-      pill.className = `card-state-pill ${estado === 'CERRADA' ? 'closed' : 'live'}`;
-      pill.textContent = estado === 'CERRADA' ? 'Finalizada' : 'En vivo';
+      if (estado === 'CERRADA') {
+        pill.className = 'card-state-pill closed';
+        pill.textContent = 'Finalizada';
+      } else if (estado === 'PENDIENTE') {
+        pill.className = 'card-state-pill pending';
+        pill.textContent = '⏳ En verificación';
+      } else {
+        pill.className = 'card-state-pill live';
+        pill.textContent = 'En vivo';
+      }
       badges.append(cat, pill);
       const h3 = document.createElement('h3');
       h3.textContent = s.titulo;
@@ -1043,6 +1097,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.tiempoSegundos = 0;
       elTopAuctionStateLabel.textContent = 'SALA CERRADA';
       if (phaseTag) phaseTag.textContent = 'ESTRADO CERRADO • LOTE ADJUDICADO';
+    } else if (estado === 'PENDIENTE') {
+      state.activa = false;
+      state.tiempoSegundos = 0;
+      elTopAuctionStateLabel.textContent = 'EN VERIFICACIÓN';
+      if (phaseTag) phaseTag.textContent = '⏳ EN CURADURÍA • PENDIENTE DE VERIFICACIÓN OFICIAL';
     } else if (estado === 'EN_CONTEO') {
       state.activa = true;
       if (state.tiempoSegundos > 15 || state.tiempoSegundos <= 0) state.tiempoSegundos = 15;
@@ -1072,7 +1131,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const mainImg = document.getElementById('mainLotImage');
     const iconStage = document.getElementById('defaultLotIconStage');
-    const imgUrl = Array.isArray(det.imagenes_urls) && det.imagenes_urls.length > 0 ? det.imagenes_urls[0] : '';
+    const thumbsBar = document.getElementById('lotGalleryThumbs');
+    const urls = Array.isArray(det.imagenes_urls) ? det.imagenes_urls.filter(Boolean) : [];
+    const imgUrl = urls.length > 0 ? urls[0] : '';
     if (imgUrl) {
       mainImg.src = imgUrl;
       mainImg.classList.remove('hidden');
@@ -1081,6 +1142,53 @@ document.addEventListener('DOMContentLoaded', async () => {
       mainImg.classList.add('hidden');
       iconStage.classList.remove('hidden');
     }
+
+    if (thumbsBar) {
+      thumbsBar.innerHTML = '';
+      if (urls.length > 1) {
+        thumbsBar.classList.remove('hidden');
+        urls.forEach((u, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `thumb-chip thumb-chip-btn${idx === 0 ? ' is-active' : ''}`;
+          btn.setAttribute('aria-label', `Ver fotografía ${idx + 1} del bien`);
+          const im = document.createElement('img');
+          im.src = u;
+          im.alt = '';
+          btn.appendChild(im);
+          btn.addEventListener('click', () => {
+            mainImg.src = u;
+            thumbsBar.querySelectorAll('.thumb-chip').forEach((c) => c.classList.remove('is-active'));
+            btn.classList.add('is-active');
+          });
+          thumbsBar.appendChild(btn);
+        });
+      } else {
+        thumbsBar.classList.add('hidden');
+      }
+    }
+
+    const certWrap = document.getElementById('lotCertLinkWrap');
+    if (certWrap) {
+      certWrap.innerHTML = '';
+      if (det.certificado_peritaje_url && /^https?:\/\//i.test(det.certificado_peritaje_url)) {
+        const a = document.createElement('a');
+        a.href = det.certificado_peritaje_url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.style.color = 'inherit';
+        a.style.textDecoration = 'underline';
+        a.textContent = estado === 'PENDIENTE' ? '📄 Revisar Certificado Adjunto' : '✓ Tasación Verificada (Ver Documento)';
+        certWrap.appendChild(a);
+      } else {
+        certWrap.textContent = estado === 'PENDIENTE'
+          ? '⏳ EN REVISIÓN DE CURADURÍA OFICIAL'
+          : 'TASACIÓN Y AUTENTICIDAD VERIFICADAS';
+      }
+    }
+
+    state.lotEditGallery = [...urls].slice(0, 5);
+    actualizarContadoresCuraduria();
 
     const specsGrid = document.getElementById('lotSpecsGrid');
     if (specsGrid) {
@@ -1658,6 +1766,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => cambiarTabAuth(btn.getAttribute('data-auth-tab'), false));
   });
 
+  document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-toggle-pwd');
+      const input = document.getElementById(targetId);
+      if (!input) return;
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      btn.setAttribute('aria-pressed', String(!showing));
+      btn.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+      btn.textContent = showing ? '👁️' : '🙈';
+    });
+  });
+
+  document.getElementById('newSubAutoVerify')?.addEventListener('change', (e) => {
+    e.target.dataset.touched = '1';
+    aplicarPermisosVisualesPorRol();
+  });
+
   document.getElementById('btnFillAdminCreds')?.addEventListener('click', () => {
     document.getElementById('loginEmail').value = 'admin@livebid.pe';
     document.getElementById('loginPassword').value = 'AdminLiveBid2026!';
@@ -1723,13 +1849,83 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.target.reset();
   });
 
+  const MAX_LOT_PHOTOS = 5;
+
+  function renderizarGaleriaEditable(galleryArr, stripId, previewImgId, placeholderId, counterId) {
+    const strip = document.getElementById(stripId);
+    const prevImg = document.getElementById(previewImgId);
+    const placeholder = document.getElementById(placeholderId);
+    const counter = document.getElementById(counterId);
+
+    if (counter) {
+      counter.textContent = `${galleryArr.length} / ${MAX_LOT_PHOTOS} fotos cargadas`;
+    }
+    if (prevImg && placeholder) {
+      if (galleryArr.length > 0) {
+        prevImg.src = galleryArr[0];
+        prevImg.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+      } else {
+        prevImg.src = '';
+        prevImg.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+      }
+    }
+    if (!strip) return;
+    strip.innerHTML = '';
+
+    galleryArr.forEach((src, idx) => {
+      const chip = document.createElement('div');
+      chip.className = `thumb-chip${idx === 0 ? ' is-active' : ''}`;
+      const im = document.createElement('img');
+      im.src = src;
+      im.alt = `Fotografía ${idx + 1}`;
+      im.addEventListener('click', () => {
+        if (prevImg) prevImg.src = src;
+      });
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn-remove-thumb';
+      rmBtn.setAttribute('aria-label', `Eliminar fotografía ${idx + 1}`);
+      rmBtn.textContent = '✕';
+      rmBtn.addEventListener('click', () => {
+        galleryArr.splice(idx, 1);
+        renderizarGaleriaEditable(galleryArr, stripId, previewImgId, placeholderId, counterId);
+      });
+      chip.append(im, rmBtn);
+      strip.appendChild(chip);
+    });
+  }
+
   function abrirModalLote(tab = 'detalles') {
+    const rol = obtenerRolUsuario();
+    const puedeMartillo = ['MARTILLERO', 'ADMIN'].includes(rol);
+    const tabEnc = document.querySelector('[data-lot-tab="encargado"]');
+    if (tabEnc) tabEnc.classList.toggle('hidden', !puedeMartillo);
+    if (tab === 'encargado' && !puedeMartillo) tab = 'detalles';
+
     document.querySelectorAll('[data-lot-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-lot-tab') === tab);
     });
     document.getElementById('lotDetailsForm').classList.toggle('hidden', tab !== 'detalles');
     document.getElementById('encargadoForm').classList.toggle('hidden', tab !== 'encargado');
     document.getElementById('newAuctionForm').classList.toggle('hidden', tab !== 'nueva');
+
+    renderizarGaleriaEditable(
+      state.lotEditGallery,
+      'lotEditThumbsList',
+      'lotUploadPreviewImg',
+      'lotUploadPlaceholder',
+      'lotImagesCounterHint'
+    );
+    renderizarGaleriaEditable(
+      state.nuevaSubastaGallery,
+      'newSubThumbsList',
+      'newSubPreviewImg',
+      'newSubPreviewPlaceholder',
+      'newSubImagesCounterHint'
+    );
+    aplicarPermisosVisualesPorRol();
     lotManagerDialog.showModal();
   }
 
@@ -1742,59 +1938,111 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function comprimirImagenADataURL(file) {
     return new Promise((resolve, reject) => {
+      if (!file.type || !file.type.startsWith('image/')) {
+        reject(new Error('El archivo seleccionado no es una imagen válida.'));
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 900;
+          const maxW = 820;
           const scale = img.width > maxW ? maxW / img.width : 1;
           const canvas = document.createElement('canvas');
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
+          resolve(canvas.toDataURL('image/jpeg', 0.80));
         };
-        img.onerror = reject;
+        img.onerror = () => reject(new Error('No se pudo leer la fotografía seleccionada.'));
         img.src = ev.target.result;
       };
-      reader.onerror = reject;
+      reader.onerror = () => reject(new Error('Error al leer el archivo local.'));
       reader.readAsDataURL(file);
     });
   }
 
+  async function procesarSeleccionMultiplesFotos(fileList, targetGallery, stripId, prevId, placeId, countId) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    const cupo = MAX_LOT_PHOTOS - targetGallery.length;
+    if (cupo <= 0) {
+      mostrarToast(`Ya alcanzaste el máximo de ${MAX_LOT_PHOTOS} fotografías por bien.`, 'error');
+      return;
+    }
+    for (const file of files.slice(0, cupo)) {
+      try {
+        const dataUrl = await comprimirImagenADataURL(file);
+        targetGallery.push(dataUrl);
+      } catch (err) {
+        mostrarToast(err.message || 'Formato de imagen no compatible; usa JPG, PNG o WebP.', 'error');
+      }
+    }
+    renderizarGaleriaEditable(targetGallery, stripId, prevId, placeId, countId);
+  }
+
+  function agregarUrlAGaleria(inputId, targetGallery, stripId, prevId, placeId, countId) {
+    const inp = document.getElementById(inputId);
+    const val = (inp?.value || '').trim();
+    if (!val) return;
+    if (!/^https?:\/\/.+/i.test(val)) {
+      mostrarToast('Ingresa un enlace válido que empiece con https://', 'error');
+      return;
+    }
+    if (targetGallery.length >= MAX_LOT_PHOTOS) {
+      mostrarToast(`Máximo ${MAX_LOT_PHOTOS} fotografías por bien.`, 'error');
+      return;
+    }
+    targetGallery.push(val);
+    inp.value = '';
+    renderizarGaleriaEditable(targetGallery, stripId, prevId, placeId, countId);
+  }
+
   document.getElementById('lotImageFileInput')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      state.imagenReferencialDataUrl = await comprimirImagenADataURL(file);
-      const prev = document.getElementById('lotUploadPreviewImg');
-      prev.src = state.imagenReferencialDataUrl;
-      prev.classList.remove('hidden');
-      document.getElementById('lotUploadPlaceholder').classList.add('hidden');
-    } catch (_) {}
+    await procesarSeleccionMultiplesFotos(
+      e.target.files,
+      state.lotEditGallery,
+      'lotEditThumbsList',
+      'lotUploadPreviewImg',
+      'lotUploadPlaceholder',
+      'lotImagesCounterHint'
+    );
+    e.target.value = '';
   });
 
   document.getElementById('newSubImageFile')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      state.nuevaSubastaImagenDataUrl = await comprimirImagenADataURL(file);
-      const prev = document.getElementById('newSubPreviewImg');
-      prev.src = state.nuevaSubastaImagenDataUrl;
-      prev.classList.remove('hidden');
-      document.getElementById('newSubPreviewPlaceholder').classList.add('hidden');
-    } catch (_) {}
+    await procesarSeleccionMultiplesFotos(
+      e.target.files,
+      state.nuevaSubastaGallery,
+      'newSubThumbsList',
+      'newSubPreviewImg',
+      'newSubPreviewPlaceholder',
+      'newSubImagesCounterHint'
+    );
+    e.target.value = '';
+  });
+
+  document.getElementById('btnAddLotImageUrl')?.addEventListener('click', () => {
+    agregarUrlAGaleria('lotImageUrlInput', state.lotEditGallery, 'lotEditThumbsList', 'lotUploadPreviewImg', 'lotUploadPlaceholder', 'lotImagesCounterHint');
+  });
+
+  document.getElementById('btnAddNewSubImageUrl')?.addEventListener('click', () => {
+    agregarUrlAGaleria('newSubImageUrl', state.nuevaSubastaGallery, 'newSubThumbsList', 'newSubPreviewImg', 'newSubPreviewPlaceholder', 'newSubImagesCounterHint');
   });
 
   document.getElementById('lotDetailsForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const imagenes = [];
-    if (state.imagenReferencialDataUrl) imagenes.push(state.imagenReferencialDataUrl);
     const urlManual = document.getElementById('lotImageUrlInput').value.trim();
-    if (urlManual) imagenes.push(urlManual);
-    if (imagenes.length === 0 && state.subastaActual?.detalles_lote?.imagenes_urls) {
-      imagenes.push(...state.subastaActual.detalles_lote.imagenes_urls);
+    const imagenes = [...state.lotEditGallery];
+    if (urlManual && /^https?:\/\/.+/i.test(urlManual) && imagenes.length < MAX_LOT_PHOTOS) {
+      imagenes.push(urlManual);
     }
+
+    const specs = {};
+    const specMotor = document.getElementById('detSpecMotor')?.value.trim();
+    const specKm = document.getElementById('detSpecKm')?.value.trim();
+    if (specMotor) specs.caracteristica = specMotor;
+    if (specKm) specs.documentacion = specKm;
 
     const res = await fetch(`/api/v1/subastas/${state.subastaId}/detalles-lote`, {
       method: 'PUT',
@@ -1808,14 +2056,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         precio_reserva: Number(document.getElementById('detReserva').value) || state.precioBase,
         inspeccionado_por: document.getElementById('detInspector').value.trim(),
         certificado_peritaje_url: document.getElementById('detCertUrl').value.trim(),
-        imagenes_urls: imagenes
+        imagenes_urls: imagenes,
+        especificaciones: specs
       })
     });
     if (res.ok) {
+      document.getElementById('lotImageUrlInput').value = '';
       await cargarCatalogoSubastas();
       await sincronizarEstadoInicial();
       lotManagerDialog.close();
-      mostrarToast('Ficha y fotografía del bien actualizadas.', 'success');
+      mostrarToast(`✓ Ficha y ${imagenes.length} fotografía(s) guardadas correctamente.`, 'success');
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      mostrarFeedbackDialog('lotDialogFeedback', `No se pudo guardar: ${errData.error || res.statusText}`, 'error');
     }
   });
 
@@ -1851,9 +2104,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const precioBase = Number(document.getElementById('newSubPrecioBase').value) || 35000;
     const reserva = Number(document.getElementById('newSubReserva').value) || precioBase;
     const urlImg = document.getElementById('newSubImageUrl').value.trim();
-    const imgs = [];
-    if (state.nuevaSubastaImagenDataUrl) imgs.push(state.nuevaSubastaImagenDataUrl);
-    if (urlImg) imgs.push(urlImg);
+    const certUrl = document.getElementById('newSubCertUrl')?.value.trim() || '';
+
+    const imgs = [...state.nuevaSubastaGallery];
+    if (urlImg && /^https?:\/\/.+/i.test(urlImg) && imgs.length < MAX_LOT_PHOTOS) {
+      imgs.push(urlImg);
+    }
+
+    const rolActual = obtenerRolUsuario();
+    const puedeAutoVerificar = ['ADMIN', 'MARTILLERO'].includes(rolActual);
+    const autoVerificar = puedeAutoVerificar && Boolean(document.getElementById('newSubAutoVerify')?.checked);
 
     const res = await fetch('/api/v1/subastas', {
       method: 'POST',
@@ -1878,7 +2138,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           categoria: document.getElementById('newSubCategoria').value,
           ubicacion: document.getElementById('newSubUbicacion').value.trim() || 'San Isidro, Lima',
           precio_reserva: reserva >= precioBase ? reserva : precioBase,
-          inspeccionado_por: `Consignado por ${state.usuarioActual?.name || 'Vendedor Verificado'}`,
+          certificado_peritaje_url: certUrl,
+          inspeccionado_por: autoVerificar
+            ? `Verificado por ${state.usuarioActual?.name || 'Curaduría Oficial'}`
+            : `Consignado por ${state.usuarioActual?.name || 'Vendedor'} (Pendiente de Curaduría)`,
           imagenes_urls: imgs
         }
       })
@@ -1886,33 +2149,183 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const created = await res.json().catch(() => ({}));
     if (!res.ok) {
-      mostrarToast(`No se pudo publicar el bien: ${created.error || res.statusText}`, 'error');
+      mostrarToast(`No se pudo registrar el bien: ${created.error || res.statusText}`, 'error');
       return;
     }
 
-    await fetch(`/api/v1/subastas/${created.id}/activar`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${state.authToken}` }
-    });
+    if (autoVerificar) {
+      await fetch(`/api/v1/subastas/${created.id}/activar`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.authToken}` }
+      });
+    }
 
-    state.nuevaSubastaImagenDataUrl = '';
+    state.nuevaSubastaGallery = [];
     e.target.reset();
+    if (puedeAutoVerificar && document.getElementById('newSubAutoVerify')) {
+      document.getElementById('newSubAutoVerify').checked = true;
+    }
     lotManagerDialog.close();
     await cargarCatalogoSubastas();
     await irASalaDeBien(created.id);
-    mostrarToast(`✨ "${created.titulo}" publicado en el Cronograma, Catálogo y Sala en Vivo.`, 'success');
+
+    if (autoVerificar) {
+      mostrarToast(`✨ "${created.titulo}" verificado y publicado en el Cronograma, Catálogo y Sala en Vivo.`, 'success');
+    } else {
+      mostrarToast(`✅ "${created.titulo}" registrado con ${imgs.length} foto(s). Quedó en Cola de Verificación Oficial para que un Martillero o Admin lo active.`, 'success');
+    }
   });
 
-  // Panel Admin
+  // Panel de Gobernanza Admin (Usuarios/Roles KYC) y Curaduría de Bienes (Admin + Martillero)
+  function cambiarTabAdmin(tab) {
+    const rol = obtenerRolUsuario();
+    if (rol !== 'ADMIN') tab = 'lotes';
+    state.adminActiveTab = tab;
+
+    document.querySelectorAll('[data-admin-tab]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-admin-tab') === tab);
+    });
+    document.getElementById('adminUsersSection')?.classList.toggle('hidden', tab !== 'usuarios');
+    document.getElementById('adminLotsSection')?.classList.toggle('hidden', tab !== 'lotes');
+
+    if (tab === 'usuarios') {
+      cargarUsuariosAdmin();
+    } else {
+      renderizarTablaVerificacionLotes();
+    }
+  }
+
   async function abrirPanelAdmin() {
+    document.getElementById('adminFeedbackMsg')?.classList.add('hidden');
     adminDialog.showModal();
-    await cargarUsuariosAdmin();
+    await cargarCatalogoSubastas();
+    const rol = obtenerRolUsuario();
+    cambiarTabAdmin(rol === 'ADMIN' ? 'usuarios' : 'lotes');
   }
 
   document.getElementById('btnOpenAdminModal')?.addEventListener('click', abrirPanelAdmin);
   document.getElementById('btnRefreshUsers')?.addEventListener('click', cargarUsuariosAdmin);
+  document.getElementById('btnRefreshPendingLots')?.addEventListener('click', async () => {
+    await cargarCatalogoSubastas();
+    renderizarTablaVerificacionLotes();
+  });
   document.getElementById('adminFilterRole')?.addEventListener('change', cargarUsuariosAdmin);
   document.getElementById('adminFilterStatus')?.addEventListener('change', cargarUsuariosAdmin);
+  document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => cambiarTabAdmin(btn.getAttribute('data-admin-tab')));
+  });
+
+  function renderizarTablaVerificacionLotes() {
+    const tbody = document.getElementById('adminLotsTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    actualizarContadoresCuraduria();
+
+    const ordenadas = [...state.subastas].sort((a, b) => {
+      const pa = a.estado === 'PENDIENTE' ? 0 : (a.estado === 'CERRADA' ? 2 : 1);
+      const pb = b.estado === 'PENDIENTE' ? 0 : (b.estado === 'CERRADA' ? 2 : 1);
+      return pa - pb;
+    });
+
+    if (ordenadas.length === 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="6">No hay bienes registrados en este momento.</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    ordenadas.forEach((s) => {
+      const det = s.detalles_lote || {};
+      const imgs = Array.isArray(det.imagenes_urls) ? det.imagenes_urls.filter(Boolean) : [];
+      const thumbHtml = imgs.length > 0
+        ? `<img src="${escaparHTML(imgs[0])}" alt="" class="admin-lot-thumb">`
+        : `<div class="admin-lot-thumb" style="display:grid;place-items:center;font-size:1.25rem;">${iconoPorCategoria(det.categoria || s.titulo)}</div>`;
+
+      const estadoPill = s.estado === 'PENDIENTE'
+        ? `<span class="kyc-pill-pending">⏳ PENDIENTE</span>`
+        : (s.estado === 'CERRADA'
+          ? `<span class="tier-pill">🏁 CERRADA</span>`
+          : `<span class="kyc-pill-ok">✓ VERIFICADO (${escaparHTML(s.estado)})</span>`);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <th scope="row">
+          <div class="admin-lot-cell">
+            ${thumbHtml}
+            <div>
+              <div>${escaparHTML(s.titulo)}</div>
+              <div style="font-size:0.72rem; color:var(--text-muted); font-weight:400;">#${escaparHTML(s.id)} • ${imgs.length} foto(s)</div>
+            </div>
+          </div>
+        </th>
+        <td>${escaparHTML(formatearCategoriaHumana(det.categoria))} • ${escaparHTML(det.ubicacion || 'Lima')}</td>
+        <td>
+          <strong>S/. ${formatearNumero(s.precio_base)}</strong>
+          <div style="font-size:0.72rem; color:var(--text-muted);">Reserva: S/. ${formatearNumero(det.precio_reserva || s.precio_base)}</div>
+        </td>
+        <td>${escaparHTML(det.inspeccionado_por || 'Consignación Directa')}</td>
+        <td>${estadoPill}</td>
+        <td>
+          <div class="admin-action-group">
+            ${s.estado === 'PENDIENTE'
+              ? `<button type="button" class="btn-table-act approve" data-lot-verify="${escaparHTML(s.id)}">✅ Verificar y Publicar</button>`
+              : ''}
+            <button type="button" class="btn-pill-quick" data-lot-inspect="${escaparHTML(s.id)}">📷 Revisar Ficha</button>
+            <button type="button" class="btn-pill-quick" data-lot-open="${escaparHTML(s.id)}">🔨 Ir a Sala</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('[data-lot-verify]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const lotId = btn.getAttribute('data-lot-verify');
+        const target = state.subastas.find((x) => x.id === lotId);
+        if (target?.detalles_lote) {
+          const detUpd = {
+            ...target.detalles_lote,
+            inspeccionado_por: `Verificado por ${state.usuarioActual?.name || 'Curaduría Oficial'} (${obtenerRolUsuario()})`
+          };
+          await fetch(`/api/v1/subastas/${encodeURIComponent(lotId)}/detalles-lote`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
+            body: JSON.stringify(detUpd)
+          });
+        }
+        const r = await fetch(`/api/v1/subastas/${encodeURIComponent(lotId)}/activar`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${state.authToken}` }
+        });
+        if (r.ok || r.status === 204) {
+          await cargarCatalogoSubastas();
+          if (state.subastaId === lotId) await sincronizarEstadoInicial();
+          renderizarTablaVerificacionLotes();
+          mostrarFeedbackDialog('adminFeedbackMsg', `✓ Bien #${lotId} verificado oficialmente y abierto en Sala en Vivo.`, 'success');
+        } else {
+          mostrarFeedbackDialog('adminFeedbackMsg', `No se pudo activar el lote #${lotId}.`, 'error');
+        }
+      });
+    });
+
+    tbody.querySelectorAll('[data-lot-inspect]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const lotId = btn.getAttribute('data-lot-inspect');
+        adminDialog.close();
+        await irASalaDeBien(lotId);
+        abrirModalLote('detalles');
+      });
+    });
+
+    tbody.querySelectorAll('[data-lot-open]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const lotId = btn.getAttribute('data-lot-open');
+        adminDialog.close();
+        await irASalaDeBien(lotId);
+      });
+    });
+  }
 
   async function cargarUsuariosAdmin() {
     const tbody = document.getElementById('adminUsersTableBody');
@@ -1925,12 +2338,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     const res = await fetch(`/api/v1/admin/users?${params.toString()}`, {
       headers: { Authorization: `Bearer ${state.authToken}` }
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      mostrarFeedbackDialog('adminFeedbackMsg', 'Tu sesión no cuenta con permisos de Administrador o expiró; vuelve a iniciar sesión.', 'error');
+      return;
+    }
     const users = await res.json();
     tbody.innerHTML = '';
 
     users.forEach((u) => {
-      const reqRole = u.requested_role || u.role;
+      const reqRole = u.requested_role || u.role || 'POSTOR';
+      const initialSelectRole = u.status === 'PENDIENTE' && u.requested_role ? u.requested_role : u.role;
+      const kycBadge = u.kyc_aprobado
+        ? `<span class="kyc-pill-ok">✓ KYC Verificado</span>`
+        : `<span class="kyc-pill-pending">⏳ Sin KYC</span>`;
+
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <th scope="row">
@@ -1940,17 +2361,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td>${escaparHTML(u.documento_identidad || '-')} • ${escaparHTML(u.telefono || '-')}</td>
         <td><span class="tier-pill">${escaparHTML(reqRole)}</span></td>
         <td>
-          <select class="admin-role-select" data-user-id="${escaparHTML(u.id)}">
-            <option value="POSTOR" ${u.role === 'POSTOR' ? 'selected' : ''}>POSTOR</option>
-            <option value="VENDEDOR" ${u.role === 'VENDEDOR' ? 'selected' : ''}>VENDEDOR</option>
-            <option value="MARTILLERO" ${u.role === 'MARTILLERO' ? 'selected' : ''}>MARTILLERO</option>
-            <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
+          <select class="admin-role-select brand-select" data-user-id="${escaparHTML(u.id)}" aria-label="Designar rol para ${escaparHTML(u.name)}">
+            <option value="POSTOR" ${initialSelectRole === 'POSTOR' ? 'selected' : ''}>POSTOR (Comprador)</option>
+            <option value="VENDEDOR" ${initialSelectRole === 'VENDEDOR' ? 'selected' : ''}>VENDEDOR (Consignante)</option>
+            <option value="MARTILLERO" ${initialSelectRole === 'MARTILLERO' ? 'selected' : ''}>MARTILLERO (Director)</option>
+            <option value="ADMIN" ${initialSelectRole === 'ADMIN' ? 'selected' : ''}>ADMIN (Gobernanza)</option>
           </select>
         </td>
-        <td><strong>${escaparHTML(u.status)}</strong></td>
+        <td>
+          <div><strong>${escaparHTML(u.status)}</strong></div>
+          <div style="margin-top:4px;">${kycBadge}</div>
+        </td>
         <td>
           <div class="admin-action-group">
-            <button type="button" class="btn-table-act approve" data-action="approve" data-id="${escaparHTML(u.id)}" data-req-role="${escaparHTML(reqRole)}">✅ Verificar y Activar</button>
+            <button type="button" class="btn-table-act approve" data-action="approve" data-id="${escaparHTML(u.id)}">✅ Verificar y Activar</button>
             <button type="button" class="btn-table-act suspend" data-action="suspend" data-id="${escaparHTML(u.id)}">⏸️ Suspender</button>
             <button type="button" class="btn-table-act block" data-action="block" data-id="${escaparHTML(u.id)}">🚫 Bloquear</button>
           </div>
@@ -1962,12 +2386,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     tbody.querySelectorAll('.admin-role-select').forEach((sel) => {
       sel.addEventListener('change', async (ev) => {
         const uid = ev.target.getAttribute('data-user-id');
-        await fetch(`/api/v1/admin/users/${uid}/role`, {
+        const nuevoRol = ev.target.value;
+        const r = await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/role`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
-          body: JSON.stringify({ rol: ev.target.value })
+          body: JSON.stringify({ rol: nuevoRol })
         });
-        await cargarUsuariosAdmin();
+        if (r.ok) {
+          mostrarFeedbackDialog('adminFeedbackMsg', `✓ Rol actualizado a ${nuevoRol}. Pulsa "Verificar y Activar" si la cuenta aún está PENDIENTE.`, 'success');
+        }
       });
     });
 
@@ -1975,34 +2402,36 @@ document.addEventListener('DOMContentLoaded', async () => {
       btn.addEventListener('click', async () => {
         const action = btn.getAttribute('data-action');
         const uid = btn.getAttribute('data-id');
-        const reqRole = btn.getAttribute('data-req-role');
+        const row = btn.closest('tr');
+        const roleSelect = row?.querySelector('.admin-role-select');
+        const chosenRole = roleSelect?.value || 'POSTOR';
 
         if (action === 'approve') {
-          if (reqRole && reqRole !== 'ADMIN') {
-            await fetch(`/api/v1/admin/users/${uid}/role`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
-              body: JSON.stringify({ rol: reqRole })
-            });
-          }
-          await fetch(`/api/v1/admin/users/${uid}/status`, {
+          await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/role`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
+            body: JSON.stringify({ rol: chosenRole })
+          });
+          await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
             body: JSON.stringify({ estado: 'ACTIVO', kyc_aprobado: true })
           });
-          mostrarFeedbackDialog('adminFeedbackMsg', `✓ Usuario ${uid} activado con KYC aprobado (${reqRole}).`, 'success');
+          mostrarFeedbackDialog('adminFeedbackMsg', `✓ Usuario ${uid} activado con KYC aprobado y rol ${chosenRole}.`, 'success');
         } else if (action === 'suspend') {
-          await fetch(`/api/v1/admin/users/${uid}/status`, {
+          await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
             body: JSON.stringify({ estado: 'SUSPENDIDO', kyc_aprobado: false })
           });
+          mostrarFeedbackDialog('adminFeedbackMsg', `⏸️ Cuenta ${uid} suspendida temporalmente.`, 'success');
         } else if (action === 'block') {
-          await fetch(`/api/v1/admin/users/${uid}/status`, {
+          await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
             body: JSON.stringify({ estado: 'BLOQUEADO', kyc_aprobado: false })
           });
+          mostrarFeedbackDialog('adminFeedbackMsg', `🚫 Cuenta ${uid} bloqueada.`, 'success');
         }
         await cargarUsuariosAdmin();
       });

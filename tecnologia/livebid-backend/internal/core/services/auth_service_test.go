@@ -73,6 +73,14 @@ func (r *authUserRepo) UpdateKYCAndStatus(_ context.Context, id string, status d
 	return nil
 }
 
+func (r *authUserRepo) UpdatePasswordHash(_ context.Context, id string, passwordHash string) error {
+	if r.user == nil || r.user.ID != id {
+		return domain.ErrUserNotFound
+	}
+	r.user.PasswordHash = passwordHash
+	return nil
+}
+
 type authHasher struct{}
 
 func (authHasher) Hash(password string) (string, error) {
@@ -245,5 +253,40 @@ func TestBootstrapAdminCreatesActiveAdminAndUpdatesRoleAndKYC(t *testing.T) {
 	users, err := service.ListUsers(context.Background(), domain.UserSuspended, domain.RoleAuctioneer)
 	if err != nil || len(users) != 1 {
 		t.Fatalf("expected 1 listed user, err=%v len=%d", err, len(users))
+	}
+}
+
+func TestBootstrapAdminSyncsUpdatedPasswordHashAndRepairsStatus(t *testing.T) {
+	repo := &authUserRepo{}
+	service := services.NewAuthService(repo, authHasher{}, authTokenIssuer{})
+
+	if _, err := service.BootstrapAdmin(context.Background(), "Admin Root", "admin@livebid.pe", "ClaveInicial2026!"); err != nil {
+		t.Fatalf("initial bootstrap failed: %v", err)
+	}
+
+	// Simular cuenta degradada y cambio de ADMIN_BOOTSTRAP_PASSWORD en .env
+	repo.user.Role = domain.RoleBidder
+	repo.user.Status = domain.UserPending
+	repo.user.KYCApproved = false
+
+	view, err := service.BootstrapAdmin(context.Background(), "Admin Root", "admin@livebid.pe", "NuevaClaveAdmin2026!")
+	if err != nil {
+		t.Fatalf("re-bootstrap failed: %v", err)
+	}
+	if view.Role != domain.RoleAdmin || view.Status != domain.UserActive || !view.KYCApproved {
+		t.Fatalf("expected restored active ADMIN view, got %+v", view)
+	}
+
+	if _, err := service.Login(context.Background(), services.LoginCmd{
+		Email: "admin@livebid.pe", Password: "ClaveInicial2026!",
+	}); !errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Fatalf("expected old password to be rejected, got %v", err)
+	}
+
+	resp, err := service.Login(context.Background(), services.LoginCmd{
+		Email: "admin@livebid.pe", Password: "NuevaClaveAdmin2026!",
+	})
+	if err != nil || resp.AccessToken == "" || resp.User.Role != domain.RoleAdmin {
+		t.Fatalf("expected login with synced admin password to succeed, err=%v resp=%+v", err, resp)
 	}
 }
