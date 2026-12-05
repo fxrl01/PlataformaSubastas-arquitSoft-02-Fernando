@@ -331,6 +331,13 @@ func TestEmailValidationOTPVerificationAndAdminGovernance(t *testing.T) {
 	}); !errors.Is(err, domain.ErrDisposableEmail) {
 		t.Fatalf("expected ErrDisposableEmail, got %v", err)
 	}
+	for _, forbiddenRole := range []domain.UserRole{domain.RoleAuctioneer, domain.RoleAdmin} {
+		if _, err := service.Register(ctx, services.RegisterUserCmd{
+			Name: "Intento Escalar", Email: "escalar@livebid.pe", Password: "Password123!", RequestedRole: forbiddenRole,
+		}); !errors.Is(err, domain.ErrInvalidRole) {
+			t.Fatalf("expected ErrInvalidRole for public self-registration with %s, got %v", forbiddenRole, err)
+		}
+	}
 
 	// 2. Registro de POSTOR con SMTP configurado: no filtra codigo_asistido en JSON público y bloquea login antes de validar OTP
 	regView, err := service.Register(ctx, services.RegisterUserCmd{

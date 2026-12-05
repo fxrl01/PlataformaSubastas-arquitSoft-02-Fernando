@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261204-v8">
+  <link rel="stylesheet" href="/styles.css?v=20261204-v9">
 </head>
 
 <body>
@@ -825,11 +825,11 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="regRole">¿Qué deseas hacer principalmente?</label>
-          <select id="regRole" name="regRole" class="brand-select" required>
+          <label for="regRole">¿Qué deseas hacer en LiveBid?</label>
+          <span id="regRoleHint" class="field-hint">El rol de Martillero Oficial lo asigna exclusivamente Administración.</span>
+          <select id="regRole" name="regRole" class="brand-select" aria-describedby="regRoleHint" required>
             <option value="POSTOR">Comprador / Postor (Ofertar en subastas)</option>
             <option value="VENDEDOR">Vendedor / Consignante (Publicar bienes)</option>
-            <option value="MARTILLERO">Martillero Acreditado (Dirigir subastas)</option>
           </select>
         </div>
       </div>
@@ -1526,7 +1526,7 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=20261204-v8"></script>
+  <script src="/app.js?v=20261204-v9"></script>
 </body>
 
 </html>

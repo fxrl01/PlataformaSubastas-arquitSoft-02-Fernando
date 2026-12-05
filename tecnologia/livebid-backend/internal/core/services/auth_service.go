@@ -189,7 +189,7 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 	if len(cmd.Password) < 8 {
 		return UserView{}, domain.ErrInvalidPassword
 	}
-	if cmd.RequestedRole != "" && !domain.IsValidRole(cmd.RequestedRole) {
+	if cmd.RequestedRole != "" && !domain.IsPublicRegistrableRole(cmd.RequestedRole) {
 		return UserView{}, domain.ErrInvalidRole
 	}
 	if _, err := s.users.FindByEmail(ctx, email); err == nil {
@@ -210,7 +210,7 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 	if err != nil {
 		return UserView{}, err
 	}
-	if cmd.RequestedRole != "" && cmd.RequestedRole != domain.RoleAdmin {
+	if cmd.RequestedRole != "" {
 		user.RequestedRole = cmd.RequestedRole
 	}
 	user.DocumentID = strings.TrimSpace(cmd.DocumentID)
@@ -247,6 +247,8 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 			assistCode := ""
 			if !s.mailer.IsConfigured() {
 				assistCode = otpCode
+			} else if sendErr != nil {
+				mode = "SMTP_ERROR"
 			}
 			verificationMeta = &EmailVerificationDispatch{
 				Enviado:               sendErr == nil,

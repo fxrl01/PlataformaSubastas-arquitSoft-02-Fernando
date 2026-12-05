@@ -186,6 +186,12 @@ func TestValidateEmailAddressAndGovernanceDefaults(t *testing.T) {
 	if !pol.RequireEmailVerification || !pol.AutoActivateVerifiedBidders || pol.AutoActivateVerifiedSellers {
 		t.Fatalf("unexpected default auth governance policy: %+v", pol)
 	}
+	if !domain.IsPublicRegistrableRole(domain.RoleBidder) || !domain.IsPublicRegistrableRole(domain.RoleSeller) {
+		t.Fatal("expected POSTOR and VENDEDOR to be public registrable roles")
+	}
+	if domain.IsPublicRegistrableRole(domain.RoleAuctioneer) || domain.IsPublicRegistrableRole(domain.RoleAdmin) {
+		t.Fatal("expected MARTILLERO and ADMIN to be blocked from public self-registration")
+	}
 
 	valid, err := domain.ValidateEmailAddress("  Fernando.Olivares+vip@LiveBid.PE ")
 	if err != nil || valid != "fernando.olivares+vip@livebid.pe" {

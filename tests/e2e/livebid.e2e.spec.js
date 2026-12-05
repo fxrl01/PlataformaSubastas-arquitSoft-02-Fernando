@@ -305,7 +305,7 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
     }
   });
 
-  test('Validación real de correo con OTP de 6 dígitos (acceso inmediato Postor) y Consola Integral de Actores del Admin', async ({ browser }) => {
+  test('Validación real de correo con OTP de 6 dígitos (acceso inmediato Postor) y Consola Integral de Actores del Admin', async ({ browser, request }) => {
     const suffix = Date.now();
     const bidderEmail = `otp.postor.${suffix}@livebid.pe`;
     const directActorEmail = `martillero.directo.${suffix}@livebid.pe`;
@@ -320,6 +320,7 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       await userPage.goto('/');
       await userPage.locator('#btnOpenAuthModal').click();
       await userPage.locator('[data-auth-tab="register"]').click();
+      await expect(userPage.locator('#regRole option')).toHaveCount(2);
 
       await userPage.locator('#regName').fill('Postor Prueba OTP');
       await userPage.locator('#regEmail').fill(`desechable.${suffix}@yopmail.com`);
@@ -344,10 +345,26 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       await expect(userPage.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
       await expect(userPage.locator('#authFeedbackMsg')).toContainText('código de 6 dígitos');
 
-      // Reenviar / usar el código asistido del entorno local sin SMTP y validar -> acceso inmediato
+      // Reenviar / obtener el código OTP de 6 dígitos (compatible tanto con Modo Asistido como con SMTP Real activo)
       await userPage.locator('#btnResendOtp').click();
-      await expect(userPage.locator('#verifyAssistedCodeBanner')).toBeVisible({ timeout: 10_000 });
-      await userPage.locator('#btnUseAssistedCode').click();
+      const assistedVisible = await userPage.locator('#verifyAssistedCodeBanner').isVisible().catch(() => false);
+      if (assistedVisible) {
+        await userPage.locator('#btnUseAssistedCode').click();
+      } else {
+        const admLogin = await request.post('/api/v1/auth/login', {
+          data: { email: 'admin@livebid.pe', password: 'AdminLiveBid2026!' }
+        });
+        const { access_token: admTok } = await admLogin.json();
+        const usersResp = await request.get('/api/v1/admin/users', {
+          headers: { Authorization: `Bearer ${admTok}` }
+        });
+        const foundBidder = (await usersResp.json()).find((u) => u.email === bidderEmail);
+        const otpResp = await request.post(`/api/v1/admin/users/${foundBidder.id}/send-verification`, {
+          headers: { Authorization: `Bearer ${admTok}` }
+        });
+        const { codigo_asistido: supportOtp } = await otpResp.json();
+        await userPage.locator('#verifyOtpInput').fill(supportOtp);
+      }
       await expect(userPage.locator('#verifyOtpInput')).toHaveValue(/^\d{6}$/);
       await userPage.locator('#btnSubmitVerifyOtp').click();
 

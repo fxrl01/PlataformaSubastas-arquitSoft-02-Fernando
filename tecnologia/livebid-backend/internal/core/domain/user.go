@@ -25,6 +25,12 @@ func IsValidRole(role UserRole) bool {
 	}
 }
 
+// IsPublicRegistrableRole restringe el auto-registro público exclusivamente a POSTOR y VENDEDOR.
+// Los roles institucionales (MARTILLERO y ADMIN) solo pueden ser designados por un Administrador.
+func IsPublicRegistrableRole(role UserRole) bool {
+	return role == RoleBidder || role == RoleSeller
+}
+
 type UserStatus string
 
 const (

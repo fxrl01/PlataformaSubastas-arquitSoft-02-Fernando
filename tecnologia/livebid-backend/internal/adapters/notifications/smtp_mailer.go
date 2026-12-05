@@ -48,8 +48,24 @@ func NewSMTPMailer(cfg SMTPConfig) *SMTPMailer {
 	return &SMTPMailer{cfg: cfg}
 }
 
+func isPlaceholderValue(v string) bool {
+	low := strings.ToLower(strings.TrimSpace(v))
+	return low == "" ||
+		low == "tucorreo@gmail.com" ||
+		low == "abcdefghijklmnop" ||
+		strings.Contains(low, "replace-with") ||
+		strings.Contains(low, "<apppassword")
+}
+
 func (m *SMTPMailer) IsConfigured() bool {
-	return m != nil && m.cfg.Host != ""
+	if m == nil || isPlaceholderValue(m.cfg.Host) {
+		return false
+	}
+	if strings.Contains(strings.ToLower(m.cfg.Host), "gmail.com") &&
+		(isPlaceholderValue(m.cfg.Username) || isPlaceholderValue(m.cfg.Password)) {
+		return false
+	}
+	return true
 }
 
 func (m *SMTPMailer) ProviderSummary() string {
