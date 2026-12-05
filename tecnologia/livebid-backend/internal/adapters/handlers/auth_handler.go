@@ -91,6 +91,15 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+type verifyEmailRequest struct {
+	Email string `json:"email"`
+	Code  string `json:"codigo"`
+}
+
+type resendVerificationRequest struct {
+	Email string `json:"email"`
+}
+
 type refreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
@@ -102,6 +111,40 @@ type updateRoleRequest struct {
 type updateStatusRequest struct {
 	Status      domain.UserStatus `json:"estado"`
 	KYCApproved *bool             `json:"kyc_aprobado,omitempty"`
+}
+
+type updatePolicyRequest struct {
+	RequireEmailVerification    *bool `json:"require_email_verification,omitempty"`
+	AutoActivateVerifiedBidders *bool `json:"auto_activate_verified_bidders,omitempty"`
+	AutoActivateVerifiedSellers *bool `json:"auto_activate_verified_sellers,omitempty"`
+}
+
+type adminCreateUserRequest struct {
+	Name          string            `json:"name"`
+	Email         string            `json:"email"`
+	Password      string            `json:"password"`
+	Role          domain.UserRole   `json:"rol"`
+	Status        domain.UserStatus `json:"estado,omitempty"`
+	EmailVerified *bool             `json:"email_verificado,omitempty"`
+	KYCApproved   *bool             `json:"kyc_aprobado,omitempty"`
+	DocumentID    string            `json:"documento_identidad,omitempty"`
+	Phone         string            `json:"telefono,omitempty"`
+	WalletAddress string            `json:"wallet_address,omitempty"`
+	Bio           string            `json:"bio,omitempty"`
+}
+
+type adminUpdateUserRequest struct {
+	Name          *string            `json:"name,omitempty"`
+	Email         *string            `json:"email,omitempty"`
+	NewPassword   *string            `json:"password,omitempty"`
+	Role          *domain.UserRole   `json:"rol,omitempty"`
+	Status        *domain.UserStatus `json:"estado,omitempty"`
+	EmailVerified *bool              `json:"email_verificado,omitempty"`
+	KYCApproved   *bool              `json:"kyc_aprobado,omitempty"`
+	DocumentID    *string            `json:"documento_identidad,omitempty"`
+	Phone         *string            `json:"telefono,omitempty"`
+	WalletAddress *string            `json:"wallet_address,omitempty"`
+	Bio           *string            `json:"bio,omitempty"`
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +166,32 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, user)
+}
+
+func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var request verifyEmailRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	result, err := h.auth.VerifyEmailCode(r.Context(), request.Email, request.Code)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h *AuthHandler) ResendVerification(w http.ResponseWriter, r *http.Request) {
+	var request resendVerificationRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	dispatch, err := h.auth.ResendVerificationCode(r.Context(), request.Email)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dispatch)
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +220,111 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *AuthHandler) GetAuthPolicy(w http.ResponseWriter, r *http.Request) {
+	policy, err := h.auth.GetGovernancePolicy(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, policy)
+}
+
+func (h *AuthHandler) UpdateAuthPolicy(w http.ResponseWriter, r *http.Request) {
+	var req updatePolicyRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	policy, err := h.auth.UpdateGovernancePolicy(r.Context(), services.UpdateAuthPolicyCmd{
+		RequireEmailVerification:    req.RequireEmailVerification,
+		AutoActivateVerifiedBidders: req.AutoActivateVerifiedBidders,
+		AutoActivateVerifiedSellers: req.AutoActivateVerifiedSellers,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, policy)
+}
+
+func (h *AuthHandler) AdminCreateUser(w http.ResponseWriter, r *http.Request) {
+	var req adminCreateUserRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	created, err := h.auth.AdminCreateUser(r.Context(), services.AdminCreateUserCmd{
+		Name:          req.Name,
+		Email:         req.Email,
+		Password:      req.Password,
+		Role:          domain.UserRole(strings.ToUpper(strings.TrimSpace(string(req.Role)))),
+		Status:        domain.UserStatus(strings.ToUpper(strings.TrimSpace(string(req.Status)))),
+		EmailVerified: req.EmailVerified,
+		KYCApproved:   req.KYCApproved,
+		DocumentID:    req.DocumentID,
+		Phone:         req.Phone,
+		WalletAddress: req.WalletAddress,
+		Bio:           req.Bio,
+	})
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (h *AuthHandler) AdminUpdateUser(w http.ResponseWriter, r *http.Request) {
+	actor, _ := CurrentUser(r)
+	var req adminUpdateUserRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	var normRole *domain.UserRole
+	if req.Role != nil {
+		rVal := domain.UserRole(strings.ToUpper(strings.TrimSpace(string(*req.Role))))
+		normRole = &rVal
+	}
+	var normStatus *domain.UserStatus
+	if req.Status != nil {
+		sVal := domain.UserStatus(strings.ToUpper(strings.TrimSpace(string(*req.Status))))
+		normStatus = &sVal
+	}
+	updated, err := h.auth.AdminUpdateUser(r.Context(), actor.ID, r.PathValue("id"), services.AdminUpdateUserCmd{
+		Name:          req.Name,
+		Email:         req.Email,
+		NewPassword:   req.NewPassword,
+		Role:          normRole,
+		Status:        normStatus,
+		EmailVerified: req.EmailVerified,
+		KYCApproved:   req.KYCApproved,
+		DocumentID:    req.DocumentID,
+		Phone:         req.Phone,
+		WalletAddress: req.WalletAddress,
+		Bio:           req.Bio,
+	})
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *AuthHandler) AdminDeleteUser(w http.ResponseWriter, r *http.Request) {
+	actor, _ := CurrentUser(r)
+	if err := h.auth.AdminDeleteUser(r.Context(), actor.ID, r.PathValue("id")); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *AuthHandler) AdminSendVerification(w http.ResponseWriter, r *http.Request) {
+	dispatch, err := h.auth.AdminSendVerificationCode(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dispatch)
 }
 
 func (h *AuthHandler) ActivateUser(w http.ResponseWriter, r *http.Request) {
@@ -291,18 +465,68 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 }
 
 func writeAuthError(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	message := "internal server error"
 	switch {
-	case errors.Is(err, domain.ErrInvalidEmail), errors.Is(err, domain.ErrInvalidUser),
-		errors.Is(err, domain.ErrInvalidPassword), errors.Is(err, domain.ErrInvalidRole):
-		status, message = http.StatusBadRequest, "invalid registration data"
+	case errors.Is(err, domain.ErrDisposableEmail):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "disposable_email_not_allowed",
+			"message": "No se permiten dominios de correo temporal o desechable; usa un correo real.",
+		})
+	case errors.Is(err, domain.ErrInvalidEmail):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid_email",
+			"message": "Ingresa una dirección de correo electrónico válida (ejemplo: nombre@dominio.com).",
+		})
+	case errors.Is(err, domain.ErrInvalidVerificationCode):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid_verification_code",
+			"message": "El código de 6 dígitos es incorrecto o expiró. Solicita un nuevo código e inténtalo otra vez.",
+		})
+	case errors.Is(err, domain.ErrInvalidUser), errors.Is(err, domain.ErrInvalidPassword),
+		errors.Is(err, domain.ErrInvalidRole), errors.Is(err, domain.ErrInvalidUserStatus):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid registration data",
+			"message": "Verifica que todos los campos obligatorios y la contraseña (mínimo 8 caracteres) sean válidos.",
+		})
 	case errors.Is(err, domain.ErrUserAlreadyExists):
-		status, message = http.StatusConflict, "user already registered"
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error":   "user already registered",
+			"message": "Ya existe una cuenta registrada con ese correo electrónico.",
+		})
+	case errors.Is(err, domain.ErrUserHasActivity):
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error":   "user_has_activity",
+			"message": "No se puede eliminar un usuario con historial de pujas, garantías o subastas; usa Suspender o Bloquear.",
+		})
+	case errors.Is(err, domain.ErrCannotDeleteProtectedAdmin):
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error":   "protected_admin_account",
+			"message": "La cuenta principal de Administración o tu propia sesión activa está protegida contra baja o degradación.",
+		})
+	case errors.Is(err, domain.ErrEmailNotVerified):
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error":   "email_not_verified",
+			"message": "Debes validar tu correo electrónico ingresando el código de 6 dígitos antes de iniciar sesión.",
+		})
+	case errors.Is(err, domain.ErrAccountPendingApproval):
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error":   "account_pending_kyc",
+			"message": "Tu correo ya está verificado. Tu solicitud de rol está pendiente de aprobación por Administración.",
+		})
+	case errors.Is(err, domain.ErrUserNotActive):
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error":   "account_suspended",
+			"message": "Tu cuenta se encuentra suspendida o bloqueada por Administración.",
+		})
+	case errors.Is(err, domain.ErrUserNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error":   "user not found",
+			"message": "No encontramos una cuenta asociada a ese identificador o correo.",
+		})
 	case errors.Is(err, domain.ErrInvalidCredentials):
-		status, message = http.StatusUnauthorized, "invalid credentials"
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 	}
-	writeJSON(w, status, map[string]string{"error": message})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

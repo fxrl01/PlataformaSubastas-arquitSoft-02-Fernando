@@ -164,6 +164,60 @@ func (r *CachedUserRepository) UpdatePasswordHash(ctx context.Context, id, passw
 	return nil
 }
 
+func (r *CachedUserRepository) SaveEmailOTP(ctx context.Context, userID, otpHash string, expiresAt time.Time) error {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		if err := gov.SaveEmailOTP(ctx, userID, otpHash, expiresAt); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) MarkEmailVerified(ctx context.Context, userID string, newStatus domain.UserStatus, newRole domain.UserRole, kycApproved bool) error {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		if err := gov.MarkEmailVerified(ctx, userID, newStatus, newRole, kycApproved); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) AdminUpdateUser(ctx context.Context, userID string, params domain.AdminUpdateUserParams) error {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		if err := gov.AdminUpdateUser(ctx, userID, params); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) DeleteUserWithoutHistory(ctx context.Context, userID string) error {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		if err := gov.DeleteUserWithoutHistory(ctx, userID); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) GetAuthPolicy(ctx context.Context) (domain.AuthGovernancePolicy, error) {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		return gov.GetAuthPolicy(ctx)
+	}
+	return domain.DefaultAuthGovernancePolicy(), nil
+}
+
+func (r *CachedUserRepository) SaveAuthPolicy(ctx context.Context, policy domain.AuthGovernancePolicy) (domain.AuthGovernancePolicy, error) {
+	if gov, ok := r.inner.(domain.UserGovernanceRepository); ok {
+		return gov.SaveAuthPolicy(ctx, policy)
+	}
+	return policy, nil
+}
+
 func (r *CachedUserRepository) Invalidate(id string) {
 	r.invalidateLocal(id)
 	if r.redisClient != nil && id != "" {

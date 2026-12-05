@@ -4,19 +4,25 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
 	"github.com/fxrl01/livebid-backend/internal/core/domain"
 )
 
+const emailOTPTTL = 15 * time.Minute
+
 type AuthService struct {
 	users         domain.UserRepository
 	hasher        domain.PasswordHasher
 	tokens        domain.TokenIssuer
 	refreshTokens domain.RefreshTokenStore
+	mailer        domain.EmailSenderPort
 	now           func() time.Time
 }
 
@@ -35,6 +41,16 @@ type LoginCmd struct {
 	Password string
 }
 
+type EmailVerificationDispatch struct {
+	Enviado               bool   `json:"enviado"`
+	ModoEntrega           string `json:"modo_entrega"`
+	Proveedor             string `json:"proveedor,omitempty"`
+	ExpiraEnMinutos       int    `json:"expira_en_minutos"`
+	RequiereVerificacion  bool   `json:"requiere_verificacion"`
+	AutoAccesoTrasValidar bool   `json:"auto_acceso_tras_validar"`
+	CodigoAsistido        string `json:"codigo_asistido,omitempty"`
+}
+
 type AuthResponse struct {
 	AccessToken  string    `json:"access_token"`
 	RefreshToken string    `json:"refresh_token,omitempty"`
@@ -42,19 +58,31 @@ type AuthResponse struct {
 	User         UserView  `json:"user"`
 }
 
+type VerifyEmailResult struct {
+	Verified           bool       `json:"verificado"`
+	AutoLoggedIn       bool       `json:"acceso_inmediato"`
+	PendingKYCApproval bool       `json:"pendiente_aprobacion_admin,omitempty"`
+	AccessToken        string     `json:"access_token,omitempty"`
+	RefreshToken       string     `json:"refresh_token,omitempty"`
+	ExpiresAt          *time.Time `json:"expires_at,omitempty"`
+	User               UserView   `json:"user"`
+}
+
 type UserView struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Email         string            `json:"email"`
-	Role          domain.UserRole   `json:"role"`
-	RequestedRole domain.UserRole   `json:"requested_role,omitempty"`
-	Status        domain.UserStatus `json:"status"`
-	KYCApproved   bool              `json:"kyc_aprobado"`
-	DocumentID    string            `json:"documento_identidad,omitempty"`
-	Phone         string            `json:"telefono,omitempty"`
-	WalletAddress string            `json:"wallet_address,omitempty"`
-	Bio           string            `json:"bio,omitempty"`
-	CreatedAt     time.Time         `json:"created_at,omitempty"`
+	ID            string                     `json:"id"`
+	Name          string                     `json:"name"`
+	Email         string                     `json:"email"`
+	Role          domain.UserRole            `json:"role"`
+	RequestedRole domain.UserRole            `json:"requested_role,omitempty"`
+	Status        domain.UserStatus          `json:"status"`
+	EmailVerified bool                       `json:"email_verificado"`
+	KYCApproved   bool                       `json:"kyc_aprobado"`
+	DocumentID    string                     `json:"documento_identidad,omitempty"`
+	Phone         string                     `json:"telefono,omitempty"`
+	WalletAddress string                     `json:"wallet_address,omitempty"`
+	Bio           string                     `json:"bio,omitempty"`
+	CreatedAt     time.Time                  `json:"created_at,omitempty"`
+	Verification  *EmailVerificationDispatch `json:"verificacion_correo,omitempty"`
 }
 
 type UpdateProfileCmd struct {
@@ -65,6 +93,40 @@ type UpdateProfileCmd struct {
 	Bio           string
 }
 
+type UpdateAuthPolicyCmd struct {
+	RequireEmailVerification    *bool
+	AutoActivateVerifiedBidders *bool
+	AutoActivateVerifiedSellers *bool
+}
+
+type AdminCreateUserCmd struct {
+	Name          string
+	Email         string
+	Password      string
+	Role          domain.UserRole
+	Status        domain.UserStatus
+	EmailVerified *bool
+	KYCApproved   *bool
+	DocumentID    string
+	Phone         string
+	WalletAddress string
+	Bio           string
+}
+
+type AdminUpdateUserCmd struct {
+	Name          *string
+	Email         *string
+	NewPassword   *string
+	Role          *domain.UserRole
+	Status        *domain.UserStatus
+	EmailVerified *bool
+	KYCApproved   *bool
+	DocumentID    *string
+	Phone         *string
+	WalletAddress *string
+	Bio           *string
+}
+
 func NewAuthService(users domain.UserRepository, hasher domain.PasswordHasher, tokens domain.TokenIssuer, refreshTokens ...domain.RefreshTokenStore) *AuthService {
 	var store domain.RefreshTokenStore
 	if len(refreshTokens) > 0 {
@@ -73,8 +135,57 @@ func NewAuthService(users domain.UserRepository, hasher domain.PasswordHasher, t
 	return &AuthService{users: users, hasher: hasher, tokens: tokens, refreshTokens: store, now: time.Now}
 }
 
+func (s *AuthService) WithEmailVerification(mailer domain.EmailSenderPort) *AuthService {
+	s.mailer = mailer
+	return s
+}
+
+func (s *AuthService) getPolicy(ctx context.Context) domain.AuthGovernancePolicy {
+	policy := domain.DefaultAuthGovernancePolicy()
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		if stored, err := gov.GetAuthPolicy(ctx); err == nil {
+			policy = stored
+		}
+	}
+	if s.mailer != nil {
+		policy.SMTPConfigured = s.mailer.IsConfigured()
+		policy.SMTPHost = s.mailer.ProviderSummary()
+	}
+	return policy
+}
+
+func generateSixDigitOTP() (string, string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", "", err
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+	sum := sha256.Sum256([]byte(code))
+	return code, hex.EncodeToString(sum[:]), nil
+}
+
+func hashOTPCode(code string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(code)))
+	return hex.EncodeToString(sum[:])
+}
+
+func isSixDigits(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for i := 0; i < 6; i++ {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserView, error) {
-	email := strings.ToLower(strings.TrimSpace(cmd.Email))
+	email, err := domain.ValidateEmailAddress(cmd.Email)
+	if err != nil {
+		return UserView{}, err
+	}
 	if len(cmd.Password) < 8 {
 		return UserView{}, domain.ErrInvalidPassword
 	}
@@ -106,13 +217,223 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 	user.Phone = strings.TrimSpace(cmd.Phone)
 	user.WalletAddress = strings.TrimSpace(cmd.WalletAddress)
 
+	var verificationMeta *EmailVerificationDispatch
+	if s.mailer != nil {
+		policy := s.getPolicy(ctx)
+		autoAccess := (user.RequestedRole == domain.RoleBidder && policy.AutoActivateVerifiedBidders) ||
+			(user.RequestedRole == domain.RoleSeller && policy.AutoActivateVerifiedSellers)
+
+		if !policy.RequireEmailVerification && autoAccess {
+			user.Status = domain.UserActive
+			user.Role = user.RequestedRole
+			user.EmailVerified = true
+			user.KYCApproved = true
+			verificationMeta = &EmailVerificationDispatch{
+				Enviado:               false,
+				ModoEntrega:           "EXENTO_POR_POLITICA",
+				RequiereVerificacion:  false,
+				AutoAccesoTrasValidar: true,
+			}
+		} else {
+			otpCode, otpHash, otpErr := generateSixDigitOTP()
+			if otpErr != nil {
+				return UserView{}, otpErr
+			}
+			exp := now.Add(emailOTPTTL)
+			user.EmailOTPHash = otpHash
+			user.EmailOTPExpiresAt = &exp
+
+			mode, sendErr := s.mailer.SendVerificationCode(ctx, user.Email, user.Name, otpCode)
+			assistCode := ""
+			if !s.mailer.IsConfigured() {
+				assistCode = otpCode
+			}
+			verificationMeta = &EmailVerificationDispatch{
+				Enviado:               sendErr == nil,
+				ModoEntrega:           mode,
+				Proveedor:             s.mailer.ProviderSummary(),
+				ExpiraEnMinutos:       15,
+				RequiereVerificacion:  policy.RequireEmailVerification,
+				AutoAccesoTrasValidar: autoAccess,
+				CodigoAsistido:        assistCode,
+			}
+		}
+	}
+
 	if err := s.users.Save(ctx, user); err != nil {
 		return UserView{}, err
 	}
-	return toUserView(user), nil
+	view := toUserView(user)
+	view.Verification = verificationMeta
+	return view, nil
 }
 
-// BootstrapAdmin garantiza que exista una cuenta ADMIN activa en el arranque del sistema.
+func (s *AuthService) VerifyEmailCode(ctx context.Context, rawEmail, rawCode string) (VerifyEmailResult, error) {
+	email, err := domain.ValidateEmailAddress(rawEmail)
+	if err != nil {
+		return VerifyEmailResult{}, domain.ErrInvalidEmail
+	}
+	code := strings.TrimSpace(rawCode)
+	if !isSixDigits(code) {
+		return VerifyEmailResult{}, domain.ErrInvalidVerificationCode
+	}
+	user, err := s.users.FindByEmail(ctx, email)
+	if err != nil || user == nil {
+		return VerifyEmailResult{}, domain.ErrInvalidVerificationCode
+	}
+	now := s.now()
+	if user.EmailOTPHash == "" || user.EmailOTPExpiresAt == nil || !now.Before(*user.EmailOTPExpiresAt) {
+		return VerifyEmailResult{}, domain.ErrInvalidVerificationCode
+	}
+	candidateHash := hashOTPCode(code)
+	if subtle.ConstantTimeCompare([]byte(user.EmailOTPHash), []byte(candidateHash)) != 1 {
+		return VerifyEmailResult{}, domain.ErrInvalidVerificationCode
+	}
+
+	policy := s.getPolicy(ctx)
+	reqRole := user.RequestedRole
+	if reqRole == "" {
+		reqRole = user.Role
+	}
+	newStatus := user.Status
+	newRole := user.Role
+	newKYC := user.KYCApproved
+
+	if user.Status == domain.UserPending {
+		if reqRole == domain.RoleBidder && policy.AutoActivateVerifiedBidders {
+			newStatus = domain.UserActive
+			newRole = domain.RoleBidder
+			newKYC = true
+		} else if reqRole == domain.RoleSeller && policy.AutoActivateVerifiedSellers {
+			newStatus = domain.UserActive
+			newRole = domain.RoleSeller
+			newKYC = true
+		}
+	}
+
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		if err := gov.MarkEmailVerified(ctx, user.ID, newStatus, newRole, newKYC); err != nil {
+			return VerifyEmailResult{}, err
+		}
+	} else {
+		if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
+			if newRole != user.Role {
+				_ = adminRepo.UpdateRole(ctx, user.ID, newRole)
+			}
+			_ = adminRepo.UpdateKYCAndStatus(ctx, user.ID, newStatus, newKYC)
+		} else if newStatus != user.Status {
+			_ = s.users.UpdateStatus(ctx, user.ID, newStatus)
+		}
+	}
+
+	user.EmailVerified = true
+	user.EmailOTPHash = ""
+	user.EmailOTPExpiresAt = nil
+	user.Status = newStatus
+	user.Role = newRole
+	user.RequestedRole = newRole
+	user.KYCApproved = newKYC
+	if refreshed, rErr := s.users.FindByID(ctx, user.ID); rErr == nil && refreshed != nil {
+		user = refreshed
+	}
+
+	if user.Status == domain.UserActive {
+		authResp, err := s.issueAuthResponse(ctx, user)
+		if err != nil {
+			return VerifyEmailResult{}, err
+		}
+		exp := authResp.ExpiresAt
+		return VerifyEmailResult{
+			Verified:     true,
+			AutoLoggedIn: true,
+			AccessToken:  authResp.AccessToken,
+			RefreshToken: authResp.RefreshToken,
+			ExpiresAt:    &exp,
+			User:         authResp.User,
+		}, nil
+	}
+
+	return VerifyEmailResult{
+		Verified:           true,
+		AutoLoggedIn:       false,
+		PendingKYCApproval: true,
+		User:               toUserView(user),
+	}, nil
+}
+
+func (s *AuthService) ResendVerificationCode(ctx context.Context, rawEmail string) (EmailVerificationDispatch, error) {
+	email, err := domain.ValidateEmailAddress(rawEmail)
+	if err != nil {
+		return EmailVerificationDispatch{}, domain.ErrInvalidEmail
+	}
+	user, err := s.users.FindByEmail(ctx, email)
+	if err != nil || user == nil {
+		return EmailVerificationDispatch{}, domain.ErrUserNotFound
+	}
+	return s.dispatchOTPForUser(ctx, user, false)
+}
+
+func (s *AuthService) AdminSendVerificationCode(ctx context.Context, targetUserID string) (EmailVerificationDispatch, error) {
+	user, err := s.users.FindByID(ctx, targetUserID)
+	if err != nil || user == nil {
+		return EmailVerificationDispatch{}, domain.ErrUserNotFound
+	}
+	return s.dispatchOTPForUser(ctx, user, true)
+}
+
+func (s *AuthService) dispatchOTPForUser(ctx context.Context, user *domain.User, includeAdminAssistCode bool) (EmailVerificationDispatch, error) {
+	otpCode, otpHash, err := generateSixDigitOTP()
+	if err != nil {
+		return EmailVerificationDispatch{}, err
+	}
+	exp := s.now().Add(emailOTPTTL)
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		if err := gov.SaveEmailOTP(ctx, user.ID, otpHash, exp); err != nil {
+			return EmailVerificationDispatch{}, err
+		}
+	} else {
+		user.EmailOTPHash = otpHash
+		user.EmailOTPExpiresAt = &exp
+	}
+
+	mode := "SANDBOX_ASISTIDO"
+	provider := "SANDBOX_ASISTIDO"
+	sentOK := true
+	if s.mailer != nil {
+		provider = s.mailer.ProviderSummary()
+		m, sendErr := s.mailer.SendVerificationCode(ctx, user.Email, user.Name, otpCode)
+		if sendErr != nil {
+			sentOK = false
+		} else {
+			mode = m
+		}
+	}
+
+	policy := s.getPolicy(ctx)
+	reqRole := user.RequestedRole
+	if reqRole == "" {
+		reqRole = user.Role
+	}
+	autoAccess := (reqRole == domain.RoleBidder && policy.AutoActivateVerifiedBidders) ||
+		(reqRole == domain.RoleSeller && policy.AutoActivateVerifiedSellers)
+
+	assistCode := ""
+	if includeAdminAssistCode || s.mailer == nil || !s.mailer.IsConfigured() {
+		assistCode = otpCode
+	}
+
+	return EmailVerificationDispatch{
+		Enviado:               sentOK,
+		ModoEntrega:           mode,
+		Proveedor:             provider,
+		ExpiraEnMinutos:       15,
+		RequiereVerificacion:  policy.RequireEmailVerification,
+		AutoAccesoTrasValidar: autoAccess,
+		CodigoAsistido:        assistCode,
+	}, nil
+}
+
+// BootstrapAdmin garantiza que exista una cuenta ADMIN activa y con correo verificado en el arranque.
 func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password string) (UserView, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || len(password) < 8 {
@@ -128,7 +449,13 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 				existing.PasswordHash = newHash
 			}
 		}
-		if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
+		if gov, ok := s.users.(domain.UserGovernanceRepository); ok && (!existing.EmailVerified || existing.Role != domain.RoleAdmin || existing.Status != domain.UserActive || !existing.KYCApproved) {
+			_ = gov.MarkEmailVerified(ctx, existing.ID, domain.UserActive, domain.RoleAdmin, true)
+			existing.EmailVerified = true
+			existing.Role = domain.RoleAdmin
+			existing.Status = domain.UserActive
+			existing.KYCApproved = true
+		} else if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
 			if existing.Role != domain.RoleAdmin {
 				_ = adminRepo.UpdateRole(ctx, existing.ID, domain.RoleAdmin)
 				existing.Role = domain.RoleAdmin
@@ -138,9 +465,11 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 				existing.Status = domain.UserActive
 				existing.KYCApproved = true
 			}
+			existing.EmailVerified = true
 		} else if existing.Status != domain.UserActive {
 			_ = s.users.UpdateStatus(ctx, existing.ID, domain.UserActive)
 			existing.Status = domain.UserActive
+			existing.EmailVerified = true
 		}
 		return toUserView(existing), nil
 	}
@@ -163,6 +492,7 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 	adminUser.Role = domain.RoleAdmin
 	adminUser.RequestedRole = domain.RoleAdmin
 	adminUser.Status = domain.UserActive
+	adminUser.EmailVerified = true
 	adminUser.KYCApproved = true
 
 	if err := s.users.Save(ctx, adminUser); err != nil {
@@ -176,12 +506,29 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCmd) (AuthResponse, er
 	if err != nil || user == nil {
 		return AuthResponse{}, domain.ErrInvalidCredentials
 	}
-	if user.Status != domain.UserActive {
-		return AuthResponse{}, domain.ErrInvalidCredentials
-	}
 	if err := s.hasher.Compare(user.PasswordHash, cmd.Password); err != nil {
 		return AuthResponse{}, domain.ErrInvalidCredentials
 	}
+
+	if s.mailer != nil {
+		policy := s.getPolicy(ctx)
+		if policy.RequireEmailVerification && !user.EmailVerified && user.Role != domain.RoleAdmin {
+			return AuthResponse{}, domain.ErrEmailNotVerified
+		}
+		if user.Status == domain.UserPending {
+			return AuthResponse{}, domain.ErrAccountPendingApproval
+		}
+		if user.Status != domain.UserActive {
+			return AuthResponse{}, domain.ErrUserNotActive
+		}
+	} else if user.Status != domain.UserActive {
+		return AuthResponse{}, domain.ErrInvalidCredentials
+	}
+
+	return s.issueAuthResponse(ctx, user)
+}
+
+func (s *AuthService) issueAuthResponse(ctx context.Context, user *domain.User) (AuthResponse, error) {
 	expiresAt := s.now().Add(15 * time.Minute)
 	token, err := s.tokens.Issue(domain.TokenClaims{UserID: user.ID, Role: user.Role}, expiresAt)
 	if err != nil {
@@ -198,14 +545,259 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCmd) (AuthResponse, er
 	return response, nil
 }
 
+func (s *AuthService) GetGovernancePolicy(ctx context.Context) (domain.AuthGovernancePolicy, error) {
+	return s.getPolicy(ctx), nil
+}
+
+func (s *AuthService) UpdateGovernancePolicy(ctx context.Context, cmd UpdateAuthPolicyCmd) (domain.AuthGovernancePolicy, error) {
+	current := s.getPolicy(ctx)
+	if cmd.RequireEmailVerification != nil {
+		current.RequireEmailVerification = *cmd.RequireEmailVerification
+	}
+	if cmd.AutoActivateVerifiedBidders != nil {
+		current.AutoActivateVerifiedBidders = *cmd.AutoActivateVerifiedBidders
+	}
+	if cmd.AutoActivateVerifiedSellers != nil {
+		current.AutoActivateVerifiedSellers = *cmd.AutoActivateVerifiedSellers
+	}
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		saved, err := gov.SaveAuthPolicy(ctx, current)
+		if err != nil {
+			return current, err
+		}
+		current = saved
+	}
+	if s.mailer != nil {
+		current.SMTPConfigured = s.mailer.IsConfigured()
+		current.SMTPHost = s.mailer.ProviderSummary()
+	}
+	return current, nil
+}
+
+func (s *AuthService) AdminCreateUser(ctx context.Context, cmd AdminCreateUserCmd) (UserView, error) {
+	email, err := domain.ValidateEmailAddress(cmd.Email)
+	if err != nil {
+		return UserView{}, err
+	}
+	if len(cmd.Password) < 8 {
+		return UserView{}, domain.ErrInvalidPassword
+	}
+	role := cmd.Role
+	if role == "" {
+		role = domain.RoleBidder
+	}
+	if !domain.IsValidRole(role) {
+		return UserView{}, domain.ErrInvalidRole
+	}
+	status := cmd.Status
+	if status == "" {
+		status = domain.UserActive
+	}
+	if !domain.IsValidUserStatus(status) {
+		return UserView{}, domain.ErrInvalidUserStatus
+	}
+	if _, err := s.users.FindByEmail(ctx, email); err == nil {
+		return UserView{}, domain.ErrUserAlreadyExists
+	} else if !errors.Is(err, domain.ErrUserNotFound) && err != nil {
+		return UserView{}, err
+	}
+
+	hash, err := s.hasher.Hash(cmd.Password)
+	if err != nil {
+		return UserView{}, err
+	}
+	idBytes := make([]byte, 12)
+	if _, err := rand.Read(idBytes); err != nil {
+		return UserView{}, err
+	}
+	now := s.now()
+	user, err := domain.NewUser("usr_"+hex.EncodeToString(idBytes), cmd.Name, email, hash, now)
+	if err != nil {
+		return UserView{}, err
+	}
+	user.Role = role
+	user.RequestedRole = role
+	user.Status = status
+	user.EmailVerified = status == domain.UserActive
+	if cmd.EmailVerified != nil {
+		user.EmailVerified = *cmd.EmailVerified
+	}
+	user.KYCApproved = status == domain.UserActive
+	if cmd.KYCApproved != nil {
+		user.KYCApproved = *cmd.KYCApproved
+	}
+	user.DocumentID = strings.TrimSpace(cmd.DocumentID)
+	user.Phone = strings.TrimSpace(cmd.Phone)
+	user.WalletAddress = strings.TrimSpace(cmd.WalletAddress)
+	user.Bio = strings.TrimSpace(cmd.Bio)
+
+	var verificationMeta *EmailVerificationDispatch
+	if !user.EmailVerified && s.mailer != nil {
+		otpCode, otpHash, otpErr := generateSixDigitOTP()
+		if otpErr == nil {
+			exp := now.Add(emailOTPTTL)
+			user.EmailOTPHash = otpHash
+			user.EmailOTPExpiresAt = &exp
+			mode, sendErr := s.mailer.SendVerificationCode(ctx, user.Email, user.Name, otpCode)
+			verificationMeta = &EmailVerificationDispatch{
+				Enviado:              sendErr == nil,
+				ModoEntrega:          mode,
+				Proveedor:            s.mailer.ProviderSummary(),
+				ExpiraEnMinutos:      15,
+				RequiereVerificacion: true,
+				CodigoAsistido:       otpCode,
+			}
+		}
+	}
+
+	if err := s.users.Save(ctx, user); err != nil {
+		return UserView{}, err
+	}
+	view := toUserView(user)
+	view.Verification = verificationMeta
+	return view, nil
+}
+
+func (s *AuthService) AdminUpdateUser(ctx context.Context, actorAdminID, targetUserID string, cmd AdminUpdateUserCmd) (UserView, error) {
+	user, err := s.users.FindByID(ctx, targetUserID)
+	if err != nil || user == nil {
+		return UserView{}, domain.ErrUserNotFound
+	}
+
+	params := domain.AdminUpdateUserParams{
+		Name:          user.Name,
+		Email:         user.Email,
+		Role:          user.Role,
+		RequestedRole: user.RequestedRole,
+		Status:        user.Status,
+		EmailVerified: user.EmailVerified,
+		KYCApproved:   user.KYCApproved,
+		DocumentID:    user.DocumentID,
+		Phone:         user.Phone,
+		WalletAddress: user.WalletAddress,
+		Bio:           user.Bio,
+	}
+
+	if cmd.Name != nil {
+		trimmed := strings.TrimSpace(*cmd.Name)
+		if trimmed == "" {
+			return UserView{}, domain.ErrInvalidUser
+		}
+		params.Name = trimmed
+	}
+	if cmd.Email != nil {
+		validEmail, eErr := domain.ValidateEmailAddress(*cmd.Email)
+		if eErr != nil {
+			return UserView{}, eErr
+		}
+		params.Email = validEmail
+	}
+	if cmd.Role != nil {
+		if !domain.IsValidRole(*cmd.Role) {
+			return UserView{}, domain.ErrInvalidRole
+		}
+		if (targetUserID == "usr_admin_root" || targetUserID == actorAdminID) && *cmd.Role != domain.RoleAdmin {
+			return UserView{}, domain.ErrCannotDeleteProtectedAdmin
+		}
+		params.Role = *cmd.Role
+		params.RequestedRole = *cmd.Role
+	}
+	if cmd.Status != nil {
+		if !domain.IsValidUserStatus(*cmd.Status) {
+			return UserView{}, domain.ErrInvalidUserStatus
+		}
+		if (targetUserID == "usr_admin_root" || targetUserID == actorAdminID) && *cmd.Status != domain.UserActive {
+			return UserView{}, domain.ErrCannotDeleteProtectedAdmin
+		}
+		params.Status = *cmd.Status
+	}
+	if cmd.EmailVerified != nil {
+		params.EmailVerified = *cmd.EmailVerified
+	}
+	if cmd.KYCApproved != nil {
+		params.KYCApproved = *cmd.KYCApproved
+	}
+	if cmd.DocumentID != nil {
+		params.DocumentID = strings.TrimSpace(*cmd.DocumentID)
+	}
+	if cmd.Phone != nil {
+		params.Phone = strings.TrimSpace(*cmd.Phone)
+	}
+	if cmd.WalletAddress != nil {
+		params.WalletAddress = strings.TrimSpace(*cmd.WalletAddress)
+	}
+	if cmd.Bio != nil {
+		params.Bio = strings.TrimSpace(*cmd.Bio)
+	}
+
+	if cmd.NewPassword != nil && strings.TrimSpace(*cmd.NewPassword) != "" {
+		if len(*cmd.NewPassword) < 8 {
+			return UserView{}, domain.ErrInvalidPassword
+		}
+		newHash, hErr := s.hasher.Hash(*cmd.NewPassword)
+		if hErr != nil {
+			return UserView{}, hErr
+		}
+		if pwdRepo, ok := s.users.(domain.PasswordHashUpdater); ok {
+			if err := pwdRepo.UpdatePasswordHash(ctx, targetUserID, newHash); err != nil {
+				return UserView{}, err
+			}
+		}
+		user.PasswordHash = newHash
+	}
+
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		if err := gov.AdminUpdateUser(ctx, targetUserID, params); err != nil {
+			return UserView{}, err
+		}
+	} else if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
+		_ = adminRepo.UpdateRole(ctx, targetUserID, params.Role)
+		_ = adminRepo.UpdateKYCAndStatus(ctx, targetUserID, params.Status, params.KYCApproved)
+	}
+
+	if updated, uErr := s.users.FindByID(ctx, targetUserID); uErr == nil && updated != nil {
+		return toUserView(updated), nil
+	}
+
+	user.Name = params.Name
+	user.Email = params.Email
+	user.Role = params.Role
+	user.RequestedRole = params.RequestedRole
+	user.Status = params.Status
+	user.EmailVerified = params.EmailVerified
+	user.KYCApproved = params.KYCApproved
+	user.DocumentID = params.DocumentID
+	user.Phone = params.Phone
+	user.WalletAddress = params.WalletAddress
+	user.Bio = params.Bio
+	return toUserView(user), nil
+}
+
+func (s *AuthService) AdminDeleteUser(ctx context.Context, actorAdminID, targetUserID string) error {
+	if targetUserID == "usr_admin_root" || targetUserID == actorAdminID {
+		return domain.ErrCannotDeleteProtectedAdmin
+	}
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		return gov.DeleteUserWithoutHistory(ctx, targetUserID)
+	}
+	return domain.ErrUserNotFound
+}
+
 func (s *AuthService) ActivateUser(ctx context.Context, id string) error {
 	user, err := s.users.FindByID(ctx, id)
 	if err != nil {
 		return err
 	}
+	targetRole := user.Role
+	if user.RequestedRole != "" && user.RequestedRole != user.Role && user.RequestedRole != domain.RoleAdmin {
+		targetRole = user.RequestedRole
+	}
+	if gov, ok := s.users.(domain.UserGovernanceRepository); ok {
+		return gov.MarkEmailVerified(ctx, id, domain.UserActive, targetRole, true)
+	}
 	if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
-		if user.RequestedRole != "" && user.RequestedRole != user.Role && user.RequestedRole != domain.RoleAdmin {
-			_ = adminRepo.UpdateRole(ctx, id, user.RequestedRole)
+		if targetRole != user.Role {
+			_ = adminRepo.UpdateRole(ctx, id, targetRole)
 		}
 		return adminRepo.UpdateKYCAndStatus(ctx, id, domain.UserActive, true)
 	}
@@ -286,6 +878,9 @@ func (s *AuthService) UpdateUserStatus(ctx context.Context, id string, status do
 	if err != nil {
 		user.Status = status
 		user.KYCApproved = approved
+		if status == domain.UserActive {
+			user.EmailVerified = true
+		}
 		return toUserView(user), nil
 	}
 	return toUserView(updated), nil
@@ -345,16 +940,7 @@ func (s *AuthService) Refresh(ctx context.Context, rawToken string) (AuthRespons
 	if err != nil || user.Status != domain.UserActive {
 		return AuthResponse{}, domain.ErrRefreshTokenInvalid
 	}
-	expiresAt := s.now().Add(15 * time.Minute)
-	accessToken, err := s.tokens.Issue(domain.TokenClaims{UserID: user.ID, Role: user.Role}, expiresAt)
-	if err != nil {
-		return AuthResponse{}, err
-	}
-	refreshToken, err := s.createRefreshToken(ctx, user.ID)
-	if err != nil {
-		return AuthResponse{}, err
-	}
-	return AuthResponse{AccessToken: accessToken, RefreshToken: refreshToken, ExpiresAt: expiresAt, User: toUserView(user)}, nil
+	return s.issueAuthResponse(ctx, user)
 }
 
 func (s *AuthService) createRefreshToken(ctx context.Context, userID string) (string, error) {
@@ -379,6 +965,7 @@ func toUserView(user *domain.User) UserView {
 		Role:          user.Role,
 		RequestedRole: user.RequestedRole,
 		Status:        user.Status,
+		EmailVerified: user.EmailVerified,
 		KYCApproved:   user.KYCApproved,
 		DocumentID:    user.DocumentID,
 		Phone:         user.Phone,

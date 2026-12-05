@@ -12,11 +12,30 @@ import (
 func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	const ddl = `
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS kyc_aprobado BOOLEAN NOT NULL DEFAULT FALSE;
+		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_verificado BOOLEAN NOT NULL DEFAULT FALSE;
+		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_otp_hash VARCHAR(128) NOT NULL DEFAULT '';
+		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_otp_expires_at TIMESTAMPTZ;
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rol_solicitado VARCHAR(30) NOT NULL DEFAULT 'POSTOR';
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS documento_identidad VARCHAR(64) NOT NULL DEFAULT '';
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS telefono VARCHAR(40) NOT NULL DEFAULT '';
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS wallet_address VARCHAR(80) NOT NULL DEFAULT '';
 		ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+
+		UPDATE usuarios
+		SET email_verificado = TRUE
+		WHERE estado = 'ACTIVO' AND email_verificado = FALSE AND email_otp_hash = '';
+
+		CREATE TABLE IF NOT EXISTS configuracion_auth_politica (
+			id SMALLINT PRIMARY KEY CHECK (id = 1),
+			require_email_verification BOOLEAN NOT NULL DEFAULT TRUE,
+			auto_activate_verified_bidders BOOLEAN NOT NULL DEFAULT TRUE,
+			auto_activate_verified_sellers BOOLEAN NOT NULL DEFAULT FALSE,
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		INSERT INTO configuracion_auth_politica
+			(id, require_email_verification, auto_activate_verified_bidders, auto_activate_verified_sellers)
+		VALUES (1, TRUE, TRUE, FALSE)
+		ON CONFLICT (id) DO NOTHING;
 
 		ALTER TABLE subastas ADD COLUMN IF NOT EXISTS martillero_id VARCHAR(64) REFERENCES usuarios(id);
 		ALTER TABLE subastas ADD COLUMN IF NOT EXISTS encargado_json JSONB NOT NULL DEFAULT '{}'::jsonb;

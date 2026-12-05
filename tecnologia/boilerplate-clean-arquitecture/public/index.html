@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261204-v7">
+  <link rel="stylesheet" href="/styles.css?v=20261204-v8">
 </head>
 
 <body>
@@ -742,9 +742,12 @@
     <div class="dialog-tabs">
       <button type="button" class="dialog-tab active" data-auth-tab="login">Iniciar Sesión</button>
       <button type="button" class="dialog-tab" data-auth-tab="register">Crear Cuenta</button>
+      <button type="button" class="dialog-tab" data-auth-tab="verify" id="tabBtnVerifyEmail">🔑 Validar Correo</button>
     </div>
 
-    <form id="loginForm" class="dialog-form">
+    <div id="authFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite" style="margin: 12px 24px 0;"></div>
+
+    <form id="loginForm" class="dialog-form" method="POST" action="/api/v1/auth/login">
       <div class="quick-admin-bar localhost-dev-only hidden">
         <span>🛠️ Solo en localhost:</span>
         <button type="button" class="btn-pill-quick" id="btnFillAdminCreds">Autocompletar Admin</button>
@@ -774,14 +777,13 @@
         </div>
       </div>
 
-      <div id="authFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
-
       <div class="dialog-footer">
+        <button type="button" class="btn-pill-quick" id="btnGoVerifyFromLogin">¿Ya tienes un código? Validar correo</button>
         <button type="submit" class="btn-gold-primary">Iniciar Sesión</button>
       </div>
     </form>
 
-    <form id="registerForm" class="dialog-form hidden">
+    <form id="registerForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/register">
       <div id="sellerOnboardingBanner" class="seller-guide-banner hidden">
         <strong>✨ ¿Quieres subastar un bien u objeto de valor?</strong>
         <span>Selecciona el perfil <strong>Vendedor / Consignante</strong> para subir fotografías y fichas de tus artículos.</span>
@@ -790,19 +792,20 @@
       <div class="form-row-2">
         <div class="form-group">
           <label for="regName">Nombre Completo o Entidad</label>
-          <input type="text" id="regName" required placeholder="Ej. Elena Vargas" autocomplete="name"
+          <input type="text" id="regName" name="name" required placeholder="Ej. Elena Vargas" autocomplete="name"
             data-error="regNameError">
           <div id="regNameError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Indica tu nombre completo.
           </div>
         </div>
         <div class="form-group">
-          <label for="regEmail">Correo Electrónico</label>
-          <input type="email" id="regEmail" name="email" required placeholder="elena@correo.pe" autocomplete="email"
+          <label for="regEmail">Correo Electrónico Real</label>
+          <span id="regEmailHint" class="field-hint">Enviaremos un código de 6 dígitos para validar tu correo (no se aceptan correos desechables).</span>
+          <input type="email" id="regEmail" name="email" required placeholder="elena@dominio.pe" autocomplete="email"
             autocorrect="off" autocapitalize="none" spellcheck="false"
-            data-error="regEmailError">
+            aria-describedby="regEmailHint" data-error="regEmailError">
           <div id="regEmailError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Ingresa un correo válido.
+            <span role="img" aria-label="Error">❌</span> Ingresa un correo electrónico real con dominio válido.
           </div>
         </div>
       </div>
@@ -855,7 +858,43 @@
       </div>
 
       <div class="dialog-footer">
-        <button type="submit" class="btn-gold-primary">Crear mi Cuenta</button>
+        <button type="submit" class="btn-gold-primary">Crear mi Cuenta y Recibir Código</button>
+      </div>
+    </form>
+
+    <form id="verifyEmailForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/verify-email">
+      <div class="seller-guide-banner">
+        <strong>📬 Confirma tu correo electrónico para activar tu acceso</strong>
+        <span id="verifyFlowHintText">Ingresa el código numérico de 6 dígitos enviado a tu buzón. Los compradores verificados acceden de inmediato.</span>
+      </div>
+
+      <div id="verifyAssistedCodeBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
+        <div>
+          <strong>🧪 Modo Asistido (Servidor sin SMTP externo configurado)</strong>
+          <span>Código temporal de verificación generado: <code id="verifyAssistedCodeValue">------</code></span>
+        </div>
+        <button type="button" class="btn-pill-quick" id="btnUseAssistedCode">Usar código</button>
+      </div>
+
+      <div class="form-group">
+        <label for="verifyEmailAddress">Correo Electrónico Registrado</label>
+        <input type="email" id="verifyEmailAddress" name="email" required placeholder="nombre@dominio.com"
+          autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
+      </div>
+
+      <div class="form-group">
+        <label for="verifyOtpInput">Código de verificación (6 dígitos)</label>
+        <p id="verifyOtpFormatHint" class="field-hint">
+          Escribe los 6 dígitos recibidos en tu correo (válido por 15 minutos).
+        </p>
+        <input type="text" id="verifyOtpInput" name="codigo" class="otp-single-input"
+          inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6"
+          placeholder="000000" aria-describedby="verifyOtpFormatHint" required>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn-pill-quick" id="btnResendOtp">🔄 Reenviar nuevo código</button>
+        <button type="submit" class="btn-gold-primary" id="btnSubmitVerifyOtp">✅ Validar Correo y Acceder</button>
       </div>
     </form>
   </dialog>
@@ -1106,11 +1145,70 @@
     <div id="adminFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
 
     <div id="adminUsersSection">
+      <!-- Resumen Cuantitativo de Usuarios y Actores -->
+      <div class="admin-stats-grid" id="adminStatsGrid" aria-label="Resumen de cuentas y roles de actores">
+        <div class="admin-stat-card">
+          <span class="stat-label">Total Cuentas</span>
+          <strong id="statTotalUsers">0</strong>
+        </div>
+        <div class="admin-stat-card highlight-warn">
+          <span class="stat-label">Por Verificar</span>
+          <strong id="statPendingUsers">0</strong>
+        </div>
+        <div class="admin-stat-card">
+          <span class="stat-label">Postores</span>
+          <strong id="statBidders">0</strong>
+        </div>
+        <div class="admin-stat-card">
+          <span class="stat-label">Vendedores</span>
+          <strong id="statSellers">0</strong>
+        </div>
+        <div class="admin-stat-card">
+          <span class="stat-label">Martilleros</span>
+          <strong id="statAuctioneers">0</strong>
+        </div>
+        <div class="admin-stat-card">
+          <span class="stat-label">Admins</span>
+          <strong id="statAdmins">0</strong>
+        </div>
+      </div>
+
+      <!-- Barra de Gobernanza Global de Verificación de Correo y Auto-Acceso -->
+      <div class="admin-policy-bar" id="adminAuthPolicyBar">
+        <div class="policy-bar-head">
+          <div>
+            <strong>🛡️ Control de Verificación de Correo y Acceso Automático</strong>
+            <span class="field-hint">El Administrador controla cómo validan su correo y acceden los nuevos registros.</span>
+          </div>
+          <span class="kyc-pill-pending" id="adminSmtpStatusBadge">Comprobando correo...</span>
+        </div>
+        <div class="policy-checks-row">
+          <div class="policy-check-item">
+            <input type="checkbox" id="policyReqEmailChk" checked>
+            <label for="policyReqEmailChk">Exigir validar correo con código OTP (6 dígitos)</label>
+          </div>
+          <div class="policy-check-item">
+            <input type="checkbox" id="policyAutoBidderChk" checked>
+            <label for="policyAutoBidderChk">Acceso inmediato a Postores al validar su correo</label>
+          </div>
+          <div class="policy-check-item">
+            <input type="checkbox" id="policyAutoSellerChk">
+            <label for="policyAutoSellerChk">Acceso inmediato a Vendedores al validar correo (sin esperar KYC manual)</label>
+          </div>
+        </div>
+      </div>
+
       <div class="admin-toolbar">
         <div class="admin-filters">
-          <label for="adminFilterRole">Perfil:</label>
+          <search aria-label="Buscar usuarios por nombre, correo o documento" class="admin-search-wrap">
+            <label for="adminUserSearchInput" class="sr-only">Buscar usuario o actor</label>
+            <input type="search" id="adminUserSearchInput" name="q" placeholder="🔍 Buscar nombre, correo, DNI/RUC..."
+              autocorrect="off" autocapitalize="none" spellcheck="false">
+          </search>
+
+          <label for="adminFilterRole">Actor:</label>
           <select id="adminFilterRole" name="adminFilterRole" class="brand-select">
-            <option value="">Todos</option>
+            <option value="">Todos los roles</option>
             <option value="POSTOR">Comprador (POSTOR)</option>
             <option value="VENDEDOR">Vendedor (VENDEDOR)</option>
             <option value="MARTILLERO">Martillero (MARTILLERO)</option>
@@ -1125,6 +1223,13 @@
             <option value="SUSPENDIDO">Suspendidos</option>
             <option value="BLOQUEADO">Bloqueados</option>
           </select>
+
+          <label for="adminFilterEmailVerified">Correo:</label>
+          <select id="adminFilterEmailVerified" name="adminFilterEmailVerified" class="brand-select">
+            <option value="">Todos</option>
+            <option value="VERIFICADO">📧 Verificados</option>
+            <option value="SIN_VERIFICAR">📩 Sin validar</option>
+          </select>
         </div>
 
         <div class="admin-toolbar-actions">
@@ -1134,20 +1239,21 @@
             title="Consola técnica OpenAPI exclusiva para Administrador en entorno local">
             📄 Ver OpenAPI (/swagger)
           </a>
-          <button type="button" class="btn-pill-quick" id="btnRefreshUsers">Actualizar Lista</button>
+          <button type="button" class="btn-pill-quick" id="btnRefreshUsers">Actualizar</button>
+          <button type="button" class="btn-primary-action" id="btnOpenCreateActorModal">＋ Nuevo Actor / Usuario</button>
         </div>
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="admin-users-caption" class="table-wrapper">
         <table class="admin-users-table">
-          <caption id="admin-users-caption" class="sr-only">Usuarios registrados y verificación</caption>
+          <caption id="admin-users-caption" class="sr-only">Usuarios registrados, estado de correo y roles de actores</caption>
           <thead>
             <tr>
               <th>Usuario / Correo</th>
               <th>Documento / Teléfono</th>
               <th>Solicitado</th>
-              <th>Designar Rol</th>
-              <th>Estado / KYC</th>
+              <th>Designar Rol de Actor</th>
+              <th>Estado / Correo / KYC</th>
               <th>Acciones de Gobernanza</th>
             </tr>
           </thead>
@@ -1310,7 +1416,117 @@
     </div>
   </dialog>
 
-  <script src="/app.js?v=20261204-v7"></script>
+  <!-- =========================================================================
+       MODAL 6: ALTA Y GESTIÓN INTEGRAL DE ACTORES Y ROLES (EXCLUSIVO ADMIN)
+       ========================================================================= -->
+  <dialog id="adminActorDialog" class="luxury-dialog dialog-wide" closedby="any" aria-labelledby="adminActorDialogTitle">
+    <div class="dialog-header">
+      <div>
+        <span class="dialog-eyebrow" id="adminActorEyebrow">ADMINISTRACIÓN DE ACTORES</span>
+        <h2 id="adminActorDialogTitle">Registrar o Editar Actor</h2>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn-close-dialog" aria-label="Cerrar ficha de actor">✕</button>
+      </form>
+    </div>
+
+    <form id="adminActorForm" class="dialog-form">
+      <input type="hidden" id="actorEditUserId" value="">
+
+      <div class="seller-guide-banner" id="actorRolePermissionsBox">
+        <strong id="actorRoleSummaryTitle">🎯 Permisos del Actor: POSTOR (Comprador)</strong>
+        <span id="actorRoleSummaryDesc">Puede activar garantías reembolsables, pujar en tiempo real y participar en el chat y muro social.</span>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="actorNameInput">Nombre Completo o Razón Social</label>
+          <input type="text" id="actorNameInput" name="name" required placeholder="Ej. Dra. Lucía Paredes">
+        </div>
+        <div class="form-group">
+          <label for="actorEmailInput">Correo Electrónico Oficial</label>
+          <input type="email" id="actorEmailInput" name="email" required placeholder="lucia@dominio.pe"
+            autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="actorRoleSelect">Rol del Actor en la Plataforma</label>
+          <select id="actorRoleSelect" name="rol" class="brand-select" required>
+            <option value="POSTOR">POSTOR — Comprador / Participante en Sala</option>
+            <option value="VENDEDOR">VENDEDOR — Consignante de Bienes y Fotos</option>
+            <option value="MARTILLERO">MARTILLERO — Director de Sala y Verificador Oficial</option>
+            <option value="ADMIN">ADMIN — Gobernanza Total de Usuarios, Roles y Bienes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="actorStatusSelect">Estado Operativo de la Cuenta</label>
+          <select id="actorStatusSelect" name="estado" class="brand-select" required>
+            <option value="ACTIVO">ACTIVO — Acceso habilitado</option>
+            <option value="PENDIENTE">PENDIENTE — En revisión</option>
+            <option value="SUSPENDIDO">SUSPENDIDO — Pausa temporal</option>
+            <option value="BLOQUEADO">BLOQUEADO — Acceso revocado</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="actorDocInput">Documento (DNI / RUC / Registro Martillero)</label>
+          <input type="text" id="actorDocInput" name="documento_identidad" placeholder="Ej. DNI 44221100 o Lic. SUNARP">
+        </div>
+        <div class="form-group">
+          <label for="actorPhoneInput">Teléfono de Contacto</label>
+          <input type="tel" id="actorPhoneInput" name="telefono" placeholder="+51 999 888 777">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="actorPasswordInput" id="actorPasswordLabel">Contraseña Inicial (mín. 8 caracteres)</label>
+          <div class="pwd-input-wrap">
+            <input type="password" id="actorPasswordInput" name="password" minlength="8"
+              autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+            <button type="button" class="btn-pwd-toggle" data-toggle-pwd="actorPasswordInput" aria-pressed="false"
+              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="actorWalletInput">Billetera Web3 (Opcional)</label>
+          <input type="text" id="actorWalletInput" name="wallet_address" placeholder="0x... (opcional)">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="actorBioInput">Notas de Acreditación / Biografía Pública</label>
+        <textarea id="actorBioInput" name="bio" rows="2" placeholder="Especialidad, casa consignante o número de colegiatura..."></textarea>
+      </div>
+
+      <div class="policy-checks-row">
+        <div class="policy-check-item">
+          <input type="checkbox" id="actorEmailVerifiedChk" checked>
+          <label for="actorEmailVerifiedChk">Correo electrónico verificado</label>
+        </div>
+        <div class="policy-check-item">
+          <input type="checkbox" id="actorKycApprovedChk" checked>
+          <label for="actorKycApprovedChk">Identidad / KYC oficial aprobado</label>
+        </div>
+      </div>
+
+      <div id="adminActorFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
+
+      <div class="dialog-footer actor-dialog-footer">
+        <div class="actor-extra-actions" id="actorEditExtraActions">
+          <button type="button" class="btn-pill-quick" id="btnAdminActorSendOtp">📨 Enviar código OTP al correo</button>
+          <button type="button" class="btn-table-act block" id="btnAdminActorDelete">🗑️ Eliminar cuenta sin historial</button>
+        </div>
+        <button type="submit" class="btn-gold-primary" id="btnSaveActorSubmit">Guardar Actor</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js?v=20261204-v8"></script>
 </body>
 
 </html>

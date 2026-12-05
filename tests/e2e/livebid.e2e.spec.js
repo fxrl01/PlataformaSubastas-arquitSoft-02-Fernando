@@ -304,4 +304,100 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       await sellerCtx.close();
     }
   });
+
+  test('Validación real de correo con OTP de 6 dígitos (acceso inmediato Postor) y Consola Integral de Actores del Admin', async ({ browser }) => {
+    const suffix = Date.now();
+    const bidderEmail = `otp.postor.${suffix}@livebid.pe`;
+    const directActorEmail = `martillero.directo.${suffix}@livebid.pe`;
+
+    const userCtx = await browser.newContext();
+    const adminCtx = await browser.newContext();
+    const userPage = await userCtx.newPage();
+    const adminPage = await adminCtx.newPage();
+
+    try {
+      // 1. Verificar bloqueo de correos desechables y transición automática a Validar Correo (OTP de 6 dígitos)
+      await userPage.goto('/');
+      await userPage.locator('#btnOpenAuthModal').click();
+      await userPage.locator('[data-auth-tab="register"]').click();
+
+      await userPage.locator('#regName').fill('Postor Prueba OTP');
+      await userPage.locator('#regEmail').fill(`desechable.${suffix}@yopmail.com`);
+      await userPage.locator('#regPassword').fill('ValidPass!2026');
+      await userPage.locator('#regRole').selectOption('POSTOR');
+      await userPage.locator('#regDoc').fill('DNI 71223344');
+      await userPage.locator('#regPhone').fill('+51 977 111 222');
+      await userPage.locator('#registerForm button[type="submit"]').click();
+      await expect(userPage.locator('#authFeedbackMsg')).toContainText('desechable', { timeout: 10_000 });
+
+      // Registrar con correo válido -> pasa automáticamente a #verifyEmailForm con código de 6 dígitos
+      await userPage.locator('#regEmail').fill(bidderEmail);
+      await userPage.locator('#registerForm button[type="submit"]').click();
+      await expect(userPage.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
+      await expect(userPage.locator('#verifyEmailAddress')).toHaveValue(bidderEmail);
+
+      // Si intenta iniciar sesión sin validar primero el OTP, lo redirige a validar correo
+      await userPage.locator('[data-auth-tab="login"]').click();
+      await userPage.locator('#loginEmail').fill(bidderEmail);
+      await userPage.locator('#loginPassword').fill('ValidPass!2026');
+      await userPage.locator('#loginForm button[type="submit"]').click();
+      await expect(userPage.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
+      await expect(userPage.locator('#authFeedbackMsg')).toContainText('código de 6 dígitos');
+
+      // Reenviar / usar el código asistido del entorno local sin SMTP y validar -> acceso inmediato
+      await userPage.locator('#btnResendOtp').click();
+      await expect(userPage.locator('#verifyAssistedCodeBanner')).toBeVisible({ timeout: 10_000 });
+      await userPage.locator('#btnUseAssistedCode').click();
+      await expect(userPage.locator('#verifyOtpInput')).toHaveValue(/^\d{6}$/);
+      await userPage.locator('#btnSubmitVerifyOtp').click();
+
+      await expect(userPage.locator('#navUserName')).toHaveText('Postor Prueba OTP', { timeout: 10_000 });
+      await expect(userPage.locator('#navUserRoleBadge')).toHaveText('POSTOR');
+
+      // 2. Consola Integral del Administrador: métricas, políticas de correo, alta directa de actor, edición y depuración segura
+      await adminPage.goto('/');
+      await adminPage.locator('#btnOpenAuthModal').click();
+      await adminPage.locator('#loginEmail').fill('admin@livebid.pe');
+      await adminPage.locator('#loginPassword').fill('AdminLiveBid2026!');
+      await adminPage.locator('#loginForm button[type="submit"]').click();
+      await expect(adminPage.locator('#btnOpenAdminModal')).toBeVisible({ timeout: 10_000 });
+
+      await adminPage.locator('#btnOpenAdminModal').click();
+      await expect(adminPage.locator('#adminAuthPolicyBar')).toBeVisible();
+      await expect(adminPage.locator('#statTotalUsers')).not.toHaveText('0');
+
+      // Registrar nuevo actor MARTILLERO directamente desde Administración
+      await adminPage.locator('#btnOpenCreateActorModal').click();
+      await expect(adminPage.locator('#adminActorDialog')).toBeVisible();
+      await adminPage.locator('#actorNameInput').fill('Dra. Lucía Martillera E2E');
+      await adminPage.locator('#actorEmailInput').fill(directActorEmail);
+      await adminPage.locator('#actorRoleSelect').selectOption('MARTILLERO');
+      await expect(adminPage.locator('#actorRoleSummaryTitle')).toContainText('MARTILLERO');
+      await adminPage.locator('#actorDocInput').fill('REG-SUNARP-9988');
+      await adminPage.locator('#actorPhoneInput').fill('+51 955 444 333');
+      await adminPage.locator('#actorPasswordInput').fill('Martillera!2026');
+      await adminPage.locator('#btnSaveActorSubmit').click();
+
+      await expect(adminPage.locator('#adminFeedbackMsg')).toContainText('creado con rol MARTILLERO', { timeout: 10_000 });
+
+      // Buscar al nuevo actor en <search>, abrir Gestionar, editar biografía y luego eliminar cuenta de prueba sin historial
+      await adminPage.locator('#adminUserSearchInput').fill(directActorEmail);
+      const actorRow = adminPage.locator('#adminUsersTableBody tr', { hasText: directActorEmail });
+      await expect(actorRow).toBeVisible();
+      await expect(actorRow).toContainText('Correo OK');
+
+      await actorRow.locator('[data-action="manage"]').click();
+      await expect(adminPage.locator('#adminActorDialog')).toBeVisible();
+      await adminPage.locator('#actorBioInput').fill('Especialista oficial en arte colonial y joyería.');
+      await adminPage.locator('#btnSaveActorSubmit').click();
+      await expect(adminPage.locator('#adminFeedbackMsg')).toContainText('actualizado correctamente', { timeout: 10_000 });
+
+      await actorRow.locator('[data-action="manage"]').click();
+      await adminPage.locator('#btnAdminActorDelete').click();
+      await expect(adminPage.locator('#adminFeedbackMsg')).toContainText('eliminada del registro', { timeout: 10_000 });
+    } finally {
+      await userCtx.close();
+      await adminCtx.close();
+    }
+  });
 });

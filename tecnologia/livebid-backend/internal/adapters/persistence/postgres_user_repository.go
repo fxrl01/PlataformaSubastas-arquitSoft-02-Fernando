@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fxrl01/livebid-backend/internal/core/domain"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,9 @@ func NewPostgresUserRepository(pool *pgxpool.Pool) *PostgresUserRepository {
 
 const userSelectColumns = `
 	SELECT id, nombre, email, password_hash, rol,
-		COALESCE(rol_solicitado, rol), estado, COALESCE(kyc_aprobado, false),
+		COALESCE(rol_solicitado, rol), estado,
+		COALESCE(email_verificado, false), COALESCE(email_otp_hash, ''), email_otp_expires_at,
+		COALESCE(kyc_aprobado, false),
 		COALESCE(documento_identidad, ''), COALESCE(telefono, ''), COALESCE(wallet_address, ''),
 		COALESCE(bio, ''),
 		created_at, updated_at
@@ -87,6 +90,9 @@ func scanUser(row rowScanner) (*domain.User, error) {
 		&user.Role,
 		&user.RequestedRole,
 		&user.Status,
+		&user.EmailVerified,
+		&user.EmailOTPHash,
+		&user.EmailOTPExpiresAt,
 		&user.KYCApproved,
 		&user.DocumentID,
 		&user.Phone,
@@ -105,13 +111,15 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *domain.User) er
 	}
 	const query = `
 		INSERT INTO usuarios
-			(id, nombre, email, password_hash, rol, rol_solicitado, estado, kyc_aprobado,
+			(id, nombre, email, password_hash, rol, rol_solicitado, estado,
+			 email_verificado, email_otp_hash, email_otp_expires_at, kyc_aprobado,
 			 documento_identidad, telefono, wallet_address, bio, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`
 
 	_, err := r.pool.Exec(ctx, query,
 		user.ID, user.Name, user.Email, user.PasswordHash,
-		user.Role, requestedRole, user.Status, user.KYCApproved,
+		user.Role, requestedRole, user.Status,
+		user.EmailVerified, user.EmailOTPHash, user.EmailOTPExpiresAt, user.KYCApproved,
 		user.DocumentID, user.Phone, user.WalletAddress, user.Bio,
 		user.CreatedAt, user.UpdatedAt,
 	)
@@ -131,9 +139,15 @@ func (r *PostgresUserRepository) UpdateStatus(ctx context.Context, id string, st
 }
 
 func (r *PostgresUserRepository) UpdateKYCAndStatus(ctx context.Context, id string, status domain.UserStatus, kycApproved bool) error {
+	autoVerifyEmail := status == domain.UserActive
 	result, err := r.pool.Exec(ctx,
-		`UPDATE usuarios SET estado = $1, kyc_aprobado = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
-		status, kycApproved, id,
+		`UPDATE usuarios
+		 SET estado = $1,
+		     kyc_aprobado = $2,
+		     email_verificado = (email_verificado OR $3),
+		     updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $4`,
+		string(status), kycApproved, autoVerifyEmail, id,
 	)
 	if err != nil {
 		return fmt.Errorf("update user kyc and status: %w", err)
@@ -186,4 +200,135 @@ func (r *PostgresUserRepository) UpdatePasswordHash(ctx context.Context, id, pas
 		return domain.ErrUserNotFound
 	}
 	return nil
+}
+
+func (r *PostgresUserRepository) SaveEmailOTP(ctx context.Context, userID, otpHash string, expiresAt time.Time) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET email_otp_hash = $1, email_otp_expires_at = $2, updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $3`,
+		otpHash, expiresAt, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("save email otp: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) MarkEmailVerified(ctx context.Context, userID string, newStatus domain.UserStatus, newRole domain.UserRole, kycApproved bool) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET email_verificado = TRUE,
+		     email_otp_hash = '',
+		     email_otp_expires_at = NULL,
+		     estado = $1,
+		     rol = $2,
+		     rol_solicitado = $2,
+		     kyc_aprobado = $3,
+		     updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $4`,
+		newStatus, newRole, kycApproved, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("mark email verified: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) AdminUpdateUser(ctx context.Context, userID string, p domain.AdminUpdateUserParams) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET nombre = $1,
+		     email = $2,
+		     rol = $3,
+		     rol_solicitado = $4,
+		     estado = $5,
+		     email_verificado = $6,
+		     kyc_aprobado = $7,
+		     documento_identidad = $8,
+		     telefono = $9,
+		     wallet_address = $10,
+		     bio = $11,
+		     updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $12`,
+		p.Name, p.Email, p.Role, p.RequestedRole, p.Status,
+		p.EmailVerified, p.KYCApproved, p.DocumentID, p.Phone, p.WalletAddress, p.Bio, userID,
+	)
+	if err != nil {
+		var constraintErr *pgconn.PgError
+		if errors.As(err, &constraintErr) && constraintErr.Code == "23505" {
+			return domain.ErrUserAlreadyExists
+		}
+		return fmt.Errorf("admin update user: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) DeleteUserWithoutHistory(ctx context.Context, userID string) error {
+	if userID == "usr_admin_root" {
+		return domain.ErrCannotDeleteProtectedAdmin
+	}
+	var hasActivity bool
+	const checkQuery = `
+		SELECT EXISTS (SELECT 1 FROM pujas WHERE postor_id = $1)
+		    OR EXISTS (SELECT 1 FROM garantias WHERE postor_id = $1)
+		    OR EXISTS (SELECT 1 FROM subastas WHERE vendedor_id = $1 OR martillero_id = $1 OR postor_lider_id = $1)`
+	if err := r.pool.QueryRow(ctx, checkQuery, userID).Scan(&hasActivity); err != nil {
+		return fmt.Errorf("check user activity before delete: %w", err)
+	}
+	if hasActivity {
+		return domain.ErrUserHasActivity
+	}
+
+	result, err := r.pool.Exec(ctx, `DELETE FROM usuarios WHERE id = $1`, userID)
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) GetAuthPolicy(ctx context.Context) (domain.AuthGovernancePolicy, error) {
+	p := domain.DefaultAuthGovernancePolicy()
+	err := r.pool.QueryRow(ctx,
+		`SELECT require_email_verification, auto_activate_verified_bidders, auto_activate_verified_sellers, updated_at
+		 FROM configuracion_auth_politica WHERE id = 1`,
+	).Scan(&p.RequireEmailVerification, &p.AutoActivateVerifiedBidders, &p.AutoActivateVerifiedSellers, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.DefaultAuthGovernancePolicy(), nil
+	}
+	if err != nil {
+		return domain.DefaultAuthGovernancePolicy(), fmt.Errorf("get auth policy: %w", err)
+	}
+	return p, nil
+}
+
+func (r *PostgresUserRepository) SaveAuthPolicy(ctx context.Context, p domain.AuthGovernancePolicy) (domain.AuthGovernancePolicy, error) {
+	err := r.pool.QueryRow(ctx,
+		`INSERT INTO configuracion_auth_politica
+		   (id, require_email_verification, auto_activate_verified_bidders, auto_activate_verified_sellers, updated_at)
+		 VALUES (1, $1, $2, $3, CURRENT_TIMESTAMP)
+		 ON CONFLICT (id) DO UPDATE SET
+		   require_email_verification = EXCLUDED.require_email_verification,
+		   auto_activate_verified_bidders = EXCLUDED.auto_activate_verified_bidders,
+		   auto_activate_verified_sellers = EXCLUDED.auto_activate_verified_sellers,
+		   updated_at = CURRENT_TIMESTAMP
+		 RETURNING updated_at`,
+		p.RequireEmailVerification, p.AutoActivateVerifiedBidders, p.AutoActivateVerifiedSellers,
+	).Scan(&p.UpdatedAt)
+	if err != nil {
+		return p, fmt.Errorf("save auth policy: %w", err)
+	}
+	return p, nil
 }

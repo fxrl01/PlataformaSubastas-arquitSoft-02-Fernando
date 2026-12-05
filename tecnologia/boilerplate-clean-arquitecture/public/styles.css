@@ -3469,3 +3469,165 @@ table.admin-users-table tbody th {
   background: var(--bg-elevated);
   flex-shrink: 0;
 }
+
+/* =============================================================================
+   VERIFICACIÓN DE CORREO OTP Y CONSOLA AVANZADA DE ACTORES (SDD 026)
+   ============================================================================= */
+
+.otp-single-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.38em;
+  text-align: center;
+  min-height: 52px;
+  padding: 0.6rem 0.9rem;
+  box-sizing: border-box;
+}
+
+.assisted-otp-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--accent-gold-solid);
+  background: var(--accent-soft);
+  font-size: 0.82rem;
+}
+
+.assisted-otp-banner strong {
+  display: block;
+  color: var(--accent-gold);
+  margin-bottom: 2px;
+}
+
+.assisted-otp-banner code {
+  font-family: ui-monospace, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+}
+
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.admin-stat-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-stat-card.highlight-warn {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.admin-stat-card .stat-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.admin-stat-card strong {
+  font-size: 1.25rem;
+  color: var(--text-primary);
+}
+
+.admin-policy-bar {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.policy-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.policy-bar-head strong {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.policy-checks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+.policy-check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.policy-check-item input[type="checkbox"] {
+  accent-color: var(--accent-gold-solid);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+
+.policy-check-item label {
+  cursor: pointer;
+  margin: 0;
+}
+
+.admin-search-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.admin-search-wrap input[type="search"] {
+  min-width: 210px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.83rem;
+}
+
+.actor-dialog-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.actor-extra-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

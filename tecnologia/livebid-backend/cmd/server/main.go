@@ -15,6 +15,7 @@ import (
 
 	"github.com/fxrl01/livebid-backend/internal/adapters/ai"
 	"github.com/fxrl01/livebid-backend/internal/adapters/handlers"
+	"github.com/fxrl01/livebid-backend/internal/adapters/notifications"
 	"github.com/fxrl01/livebid-backend/internal/adapters/payments"
 	"github.com/fxrl01/livebid-backend/internal/adapters/persistence"
 	"github.com/fxrl01/livebid-backend/internal/adapters/realtime"
@@ -128,13 +129,21 @@ func main() {
 	)
 	guaranteeRepository.WithPaymentGateway(stripeGateway)
 
-	// 5. Servicios de Aplicación y Bootstrap Seguro de Administrador
+	// 5. Servicios de Aplicación, Despachador de Correo OTP y Bootstrap Seguro de Administrador
+	smtpMailer := notifications.NewSMTPMailer(notifications.SMTPConfig{
+		Host:        os.Getenv("SMTP_HOST"),
+		Port:        envStr("SMTP_PORT", "587"),
+		Username:    os.Getenv("SMTP_USER"),
+		Password:    os.Getenv("SMTP_PASS"),
+		FromAddress: os.Getenv("SMTP_FROM"),
+		AppDomain:   envStr("PUBLIC_APP_DOMAIN", "subastaslive.me"),
+	})
 	authService := services.NewAuthService(
 		userRepository,
 		security.NewBcryptHasher(12),
 		jwtIssuer,
 		persistence.NewPostgresRefreshTokenStore(pool),
-	)
+	).WithEmailVerification(smtpMailer)
 	appEnv := strings.ToLower(strings.TrimSpace(envStr("APP_ENV", "development")))
 	adminEmail := envStr("ADMIN_BOOTSTRAP_EMAIL", "admin@livebid.pe")
 	adminPass := envStr("ADMIN_BOOTSTRAP_PASSWORD", "AdminLiveBid2026!")
@@ -216,8 +225,10 @@ func main() {
 		handlers.RegisterSwaggerRoutes(mux)
 	}
 
-	// Autenticación y Perfil (protegidos con Rate Limiter contra fuerza bruta)
+	// Autenticación, Verificación de Correo OTP y Perfil (protegidos con Rate Limiter contra fuerza bruta)
 	mux.HandleFunc("POST /api/v1/auth/register", authLimiter.Wrap(authHandler.Register))
+	mux.HandleFunc("POST /api/v1/auth/verify-email", authLimiter.Wrap(authHandler.VerifyEmail))
+	mux.HandleFunc("POST /api/v1/auth/resend-verification", authLimiter.Wrap(authHandler.ResendVerification))
 	mux.HandleFunc("POST /api/v1/auth/login", authLimiter.Wrap(authHandler.Login))
 	mux.HandleFunc("POST /api/v1/auth/refresh", authLimiter.Wrap(authHandler.Refresh))
 	mux.Handle("GET /api/v1/auth/me", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.Me)))
@@ -230,10 +241,28 @@ func main() {
 	mux.Handle("POST /api/v1/social/posts/{id}/comentarios", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(socialHandler.AddComment)))
 	mux.HandleFunc("GET /api/v1/vendedores/{id}/vitrina", socialHandler.GetSellerStorefront)
 
-	// Gobernanza RBAC y Administración de Usuarios (Rol ADMIN)
+	// Gobernanza RBAC, Política de Correo y Administración Integral de Actores (Rol ADMIN)
+	mux.Handle("GET /api/v1/admin/auth-policy",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.GetAuthPolicy))))
+	mux.Handle("PATCH /api/v1/admin/auth-policy",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.UpdateAuthPolicy))))
 	mux.Handle("GET /api/v1/admin/users",
 		handlers.RequireAuth(jwtIssuer, userRepository,
 			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.ListUsers))))
+	mux.Handle("POST /api/v1/admin/users",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.AdminCreateUser))))
+	mux.Handle("PATCH /api/v1/admin/users/{id}",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.AdminUpdateUser))))
+	mux.Handle("DELETE /api/v1/admin/users/{id}",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.AdminDeleteUser))))
+	mux.Handle("POST /api/v1/admin/users/{id}/send-verification",
+		handlers.RequireAuth(jwtIssuer, userRepository,
+			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.AdminSendVerification))))
 	mux.Handle("PATCH /api/v1/admin/users/{id}/activate",
 		handlers.RequireAuth(jwtIssuer, userRepository,
 			handlers.RequireRoles(domain.RoleAdmin)(http.HandlerFunc(authHandler.ActivateUser))))

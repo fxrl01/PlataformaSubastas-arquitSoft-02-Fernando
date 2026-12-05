@@ -1731,19 +1731,74 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 10. MODALES DE AUTENTICACIÓN, LOTES, ADMIN Y GARANTÍA REEMBOLSABLE
+  // 10. MODALES DE AUTENTICACIÓN, VERIFICACIÓN OTP, LOTES, ADMIN Y GARANTÍA
   // ---------------------------------------------------------------------------
-  function cambiarTabAuth(tab, modoVendedor = false) {
+  let webOtpAbortController = null;
+
+  function stopWebOtpListener() {
+    if (webOtpAbortController) {
+      webOtpAbortController.abort();
+      webOtpAbortController = null;
+    }
+  }
+
+  async function startWebOtpListener() {
+    const otpInput = document.getElementById('verifyOtpInput');
+    const otpForm = document.getElementById('verifyEmailForm');
+    if (!otpInput || !('OTPCredential' in window)) return;
+
+    stopWebOtpListener();
+    const ac = new AbortController();
+    webOtpAbortController = ac;
+    try {
+      const otp = await navigator.credentials.get({
+        otp: { transport: ['sms'] },
+        signal: ac.signal
+      });
+      if (otp?.code) {
+        otpInput.value = otp.code;
+        otpForm?.requestSubmit();
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  function mostrarCodigoAsistidoUI(dispatchInfo) {
+    const banner = document.getElementById('verifyAssistedCodeBanner');
+    const codeEl = document.getElementById('verifyAssistedCodeValue');
+    if (!banner || !codeEl) return;
+    if (dispatchInfo?.codigo_asistido) {
+      codeEl.textContent = dispatchInfo.codigo_asistido;
+      banner.classList.remove('hidden');
+    } else {
+      codeEl.textContent = '------';
+      banner.classList.add('hidden');
+    }
+  }
+
+  function cambiarTabAuth(tab, modoVendedor = false, keepFeedback = false) {
     document.querySelectorAll('[data-auth-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-auth-tab') === tab);
     });
-    document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
-    document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+    document.getElementById('loginForm')?.classList.toggle('hidden', tab !== 'login');
+    document.getElementById('registerForm')?.classList.toggle('hidden', tab !== 'register');
+    document.getElementById('verifyEmailForm')?.classList.toggle('hidden', tab !== 'verify');
     document.getElementById('sellerOnboardingBanner')?.classList.toggle('hidden', !modoVendedor);
+    if (!keepFeedback) {
+      document.getElementById('authFeedbackMsg')?.classList.add('hidden');
+    }
     if (modoVendedor) {
       document.getElementById('regRole').value = 'VENDEDOR';
     }
+    if (tab === 'verify') {
+      startWebOtpListener();
+    } else {
+      stopWebOtpListener();
+    }
   }
+
+  authDialog?.addEventListener('close', stopWebOtpListener);
 
   function solicitarPublicarBien() {
     const rol = obtenerRolUsuario();
@@ -1760,6 +1815,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btnOpenAuthModal')?.addEventListener('click', () => {
     cambiarTabAuth('login', false);
     authDialog.showModal();
+  });
+
+  document.getElementById('btnGoVerifyFromLogin')?.addEventListener('click', () => {
+    const loginMail = document.getElementById('loginEmail')?.value.trim() || '';
+    if (loginMail) document.getElementById('verifyEmailAddress').value = loginMail;
+    cambiarTabAuth('verify', false);
+  });
+
+  document.getElementById('btnUseAssistedCode')?.addEventListener('click', () => {
+    const code = document.getElementById('verifyAssistedCodeValue')?.textContent?.trim() || '';
+    if (/^\d{6}$/.test(code)) {
+      const inp = document.getElementById('verifyOtpInput');
+      inp.value = code;
+      inp.focus();
+    }
   });
 
   document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
@@ -1799,17 +1869,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const emailVal = document.getElementById('loginEmail').value.trim();
     const res = await fetch('/api/v1/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: document.getElementById('loginEmail').value.trim(),
+        email: emailVal,
         password: document.getElementById('loginPassword').value
       })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      mostrarFeedbackDialog('authFeedbackMsg', 'Correo o contraseña incorrectos, o cuenta pendiente de verificación.', 'error');
+      if (data.error === 'email_not_verified') {
+        document.getElementById('verifyEmailAddress').value = emailVal;
+        cambiarTabAuth('verify', false, true);
+        mostrarFeedbackDialog(
+          'authFeedbackMsg',
+          data.message || 'Debes validar tu correo con el código de 6 dígitos antes de ingresar.',
+          'error'
+        );
+        return;
+      }
+      mostrarFeedbackDialog(
+        'authFeedbackMsg',
+        data.message || 'Correo o contraseña incorrectos, o cuenta pendiente de verificación.',
+        'error'
+      );
       return;
     }
     guardarSesion(data.access_token, data.user);
@@ -1837,16 +1922,101 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      mostrarFeedbackDialog('authFeedbackMsg', `No se pudo crear la cuenta: ${data.error || 'verifica tus datos'}`, 'error');
+      mostrarFeedbackDialog(
+        'authFeedbackMsg',
+        `No se pudo crear la cuenta: ${data.message || data.error || 'verifica que el correo sea real y válido'}`,
+        'error'
+      );
       return;
     }
 
+    const reqRole = data.requested_role || payload.rol_solicitado;
+    const verif = data.verificacion_correo || {};
+
     mostrarToast(
-      `✅ ¡Cuenta creada! El correo ${data.email} quedó registrado con solicitud de rol ${data.requested_role || payload.rol_solicitado}. Pendiente de verificación.`,
+      `✅ ¡Cuenta creada! El correo ${data.email} quedó registrado con solicitud de rol ${reqRole}. Valida tu código de 6 dígitos para continuar.`,
       'success'
     );
-    authDialog.close();
     e.target.reset();
+
+    if (data.status === 'ACTIVO' && verif.requiere_verificacion === false) {
+      document.getElementById('loginEmail').value = data.email;
+      cambiarTabAuth('login', false, true);
+      mostrarFeedbackDialog('authFeedbackMsg', `✓ Cuenta ${data.email} activa. Ya puedes iniciar sesión.`, 'success');
+      return;
+    }
+
+    document.getElementById('verifyEmailAddress').value = data.email;
+    document.getElementById('verifyOtpInput').value = '';
+    mostrarCodigoAsistidoUI(verif);
+    cambiarTabAuth('verify', false, true);
+    const destinoMsg = verif.modo_entrega === 'SMTP'
+      ? `📧 Enviamos un código de 6 dígitos a ${data.email}. Ingrésalo abajo para validar tu correo.`
+      : `📬 Cuenta registrada para ${data.email}. Ingresa el código de verificación de 6 dígitos para continuar.`;
+    mostrarFeedbackDialog('authFeedbackMsg', destinoMsg, 'success');
+    document.getElementById('verifyOtpInput')?.focus();
+  });
+
+  document.getElementById('verifyEmailForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    stopWebOtpListener();
+    const email = document.getElementById('verifyEmailAddress').value.trim();
+    const codigo = document.getElementById('verifyOtpInput').value.trim();
+
+    const res = await fetch('/api/v1/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, codigo })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog(
+        'authFeedbackMsg',
+        data.message || 'El código de 6 dígitos es inválido o expiró.',
+        'error'
+      );
+      return;
+    }
+
+    mostrarCodigoAsistidoUI(null);
+    document.getElementById('verifyOtpInput').value = '';
+
+    if (data.acceso_inmediato && data.access_token && data.user) {
+      guardarSesion(data.access_token, data.user);
+      mostrarFeedbackDialog('authFeedbackMsg', `✓ ¡Correo verificado! Bienvenido, ${data.user.name}.`, 'success');
+      mostrarToast(`🎉 Correo verificado y sesión iniciada como ${data.user.name} (${data.user.role}).`, 'success');
+      setTimeout(() => authDialog.close(), 350);
+      return;
+    }
+
+    cambiarTabAuth('login', false, true);
+    document.getElementById('loginEmail').value = email;
+    mostrarFeedbackDialog(
+      'authFeedbackMsg',
+      `✓ Tu correo ${email} fue verificado con éxito. Tu solicitud de rol (${data.user?.requested_role || data.user?.role || 'VENDEDOR'}) quedó lista para aprobación KYC del Administrador.`,
+      'success'
+    );
+  });
+
+  document.getElementById('btnResendOtp')?.addEventListener('click', async () => {
+    const email = document.getElementById('verifyEmailAddress').value.trim();
+    if (!email) {
+      mostrarFeedbackDialog('authFeedbackMsg', 'Indica primero el correo electrónico registrado.', 'error');
+      return;
+    }
+    const res = await fetch('/api/v1/auth/resend-verification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('authFeedbackMsg', data.message || 'No se pudo reenviar el código a ese correo.', 'error');
+      return;
+    }
+    mostrarCodigoAsistidoUI(data);
+    startWebOtpListener();
+    mostrarFeedbackDialog('authFeedbackMsg', `🔄 Se generó y despachó un nuevo código de 6 dígitos para ${email}.`, 'success');
   });
 
   const MAX_LOT_PHOTOS = 5;
@@ -2189,6 +2359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('adminLotsSection')?.classList.toggle('hidden', tab !== 'lotes');
 
     if (tab === 'usuarios') {
+      cargarPoliticaAuthAdmin();
       cargarUsuariosAdmin();
     } else {
       renderizarTablaVerificacionLotes();
@@ -2204,15 +2375,70 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   document.getElementById('btnOpenAdminModal')?.addEventListener('click', abrirPanelAdmin);
-  document.getElementById('btnRefreshUsers')?.addEventListener('click', cargarUsuariosAdmin);
+  document.getElementById('btnRefreshUsers')?.addEventListener('click', () => {
+    cargarPoliticaAuthAdmin();
+    cargarUsuariosAdmin();
+  });
   document.getElementById('btnRefreshPendingLots')?.addEventListener('click', async () => {
     await cargarCatalogoSubastas();
     renderizarTablaVerificacionLotes();
   });
   document.getElementById('adminFilterRole')?.addEventListener('change', cargarUsuariosAdmin);
   document.getElementById('adminFilterStatus')?.addEventListener('change', cargarUsuariosAdmin);
+  document.getElementById('adminFilterEmailVerified')?.addEventListener('change', renderizarTablaUsuariosAdminFiltrada);
+  document.getElementById('adminUserSearchInput')?.addEventListener('input', renderizarTablaUsuariosAdminFiltrada);
   document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
     btn.addEventListener('click', () => cambiarTabAdmin(btn.getAttribute('data-admin-tab')));
+  });
+
+  async function cargarPoliticaAuthAdmin() {
+    if (obtenerRolUsuario() !== 'ADMIN' || !state.authToken) return;
+    try {
+      const res = await fetch('/api/v1/admin/auth-policy', {
+        headers: { Authorization: `Bearer ${state.authToken}` }
+      });
+      if (!res.ok) return;
+      const pol = await res.json();
+      const reqEmail = document.getElementById('policyReqEmailChk');
+      const autoBid = document.getElementById('policyAutoBidderChk');
+      const autoSell = document.getElementById('policyAutoSellerChk');
+      const smtpBadge = document.getElementById('adminSmtpStatusBadge');
+      if (reqEmail) reqEmail.checked = Boolean(pol.require_email_verification);
+      if (autoBid) autoBid.checked = Boolean(pol.auto_activate_verified_bidders);
+      if (autoSell) autoSell.checked = Boolean(pol.auto_activate_verified_sellers);
+      if (smtpBadge) {
+        if (pol.smtp_configured) {
+          smtpBadge.className = 'kyc-pill-ok';
+          smtpBadge.textContent = `📧 ${pol.smtp_host || 'SMTP Real Activo'}`;
+        } else {
+          smtpBadge.className = 'kyc-pill-pending';
+          smtpBadge.textContent = '🧪 Modo Asistido (define SMTP_HOST en .env para correo real)';
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function guardarPoliticaAuthAdmin() {
+    const payload = {
+      require_email_verification: Boolean(document.getElementById('policyReqEmailChk')?.checked),
+      auto_activate_verified_bidders: Boolean(document.getElementById('policyAutoBidderChk')?.checked),
+      auto_activate_verified_sellers: Boolean(document.getElementById('policyAutoSellerChk')?.checked)
+    };
+    const res = await fetch('/api/v1/admin/auth-policy', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      mostrarFeedbackDialog('adminFeedbackMsg', '✓ Política global de verificación de correo y auto-acceso actualizada.', 'success');
+      await cargarPoliticaAuthAdmin();
+    } else {
+      mostrarFeedbackDialog('adminFeedbackMsg', 'No se pudo actualizar la política de acceso.', 'error');
+    }
+  }
+
+  ['policyReqEmailChk', 'policyAutoBidderChk', 'policyAutoSellerChk'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', guardarPoliticaAuthAdmin);
   });
 
   function renderizarTablaVerificacionLotes() {
@@ -2327,8 +2553,170 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  const ACTOR_ROLE_DESCRIPTIONS = {
+    POSTOR: {
+      title: '🎯 Permisos del Actor: POSTOR (Comprador)',
+      desc: 'Activa garantías reembolsables (10%), emite ofertas en tiempo real, usa el chat de sala y guarda subastas en su agenda.'
+    },
+    VENDEDOR: {
+      title: '🏷️ Permisos del Actor: VENDEDOR (Consignante)',
+      desc: 'Sube hasta 5 fotografías reales, precio base/reserva y certificados de sus bienes para revisión oficial y posee vitrina pública.'
+    },
+    MARTILLERO: {
+      title: '⚖️ Permisos del Actor: MARTILLERO (Director Oficial)',
+      desc: 'Revisa y publica bienes consignados en Curaduría, conduce el conteo "¡A la una, a las dos!" y adjudica lotes en vivo.'
+    },
+    ADMIN: {
+      title: '🛡️ Permisos del Actor: ADMIN (Gobernanza Total)',
+      desc: 'Controla políticas de verificación de correo, crea/edita/suspende usuarios, asigna todos los roles, aprueba KYC y verifica bienes.'
+    }
+  };
+
+  function actualizarResumenPermisosActorModal() {
+    const rol = document.getElementById('actorRoleSelect')?.value || 'POSTOR';
+    const info = ACTOR_ROLE_DESCRIPTIONS[rol] || ACTOR_ROLE_DESCRIPTIONS.POSTOR;
+    const tEl = document.getElementById('actorRoleSummaryTitle');
+    const dEl = document.getElementById('actorRoleSummaryDesc');
+    if (tEl) tEl.textContent = info.title;
+    if (dEl) dEl.textContent = info.desc;
+  }
+
+  document.getElementById('actorRoleSelect')?.addEventListener('change', actualizarResumenPermisosActorModal);
+
+  const adminActorDialog = document.getElementById('adminActorDialog');
+  state.adminUsersCache = [];
+
+  function abrirModalActorAdmin(userObj = null) {
+    if (!adminActorDialog) return;
+    document.getElementById('adminActorFeedbackMsg')?.classList.add('hidden');
+    const isEdit = Boolean(userObj && userObj.id);
+
+    document.getElementById('actorEditUserId').value = isEdit ? userObj.id : '';
+    document.getElementById('adminActorEyebrow').textContent = isEdit ? `GESTIÓN INTEGRAL • #${userObj.id}` : 'ALTA DIRECTA DE ACTOR';
+    document.getElementById('adminActorDialogTitle').textContent = isEdit ? `Editar Actor: ${userObj.name}` : 'Registrar Nuevo Actor o Usuario';
+    document.getElementById('actorNameInput').value = isEdit ? (userObj.name || '') : '';
+    document.getElementById('actorEmailInput').value = isEdit ? (userObj.email || '') : '';
+    document.getElementById('actorRoleSelect').value = isEdit
+      ? (userObj.status === 'PENDIENTE' && userObj.requested_role ? userObj.requested_role : (userObj.role || 'POSTOR'))
+      : 'VENDEDOR';
+    document.getElementById('actorStatusSelect').value = isEdit ? (userObj.status || 'ACTIVO') : 'ACTIVO';
+    document.getElementById('actorDocInput').value = isEdit ? (userObj.documento_identidad || '') : '';
+    document.getElementById('actorPhoneInput').value = isEdit ? (userObj.telefono || '') : '';
+    document.getElementById('actorWalletInput').value = isEdit ? (userObj.wallet_address || '') : '';
+    document.getElementById('actorBioInput').value = isEdit ? (userObj.bio || '') : '';
+
+    const pwdInput = document.getElementById('actorPasswordInput');
+    const pwdLabel = document.getElementById('actorPasswordLabel');
+    pwdInput.value = '';
+    pwdInput.required = !isEdit;
+    pwdInput.placeholder = isEdit ? 'Dejar vacío para conservar su contraseña actual' : 'Mínimo 8 caracteres';
+    if (pwdLabel) {
+      pwdLabel.textContent = isEdit ? 'Restablecer Contraseña (Opcional)' : 'Contraseña Inicial (mín. 8 caracteres)';
+    }
+
+    document.getElementById('actorEmailVerifiedChk').checked = isEdit ? Boolean(userObj.email_verificado) : true;
+    document.getElementById('actorKycApprovedChk').checked = isEdit ? Boolean(userObj.kyc_aprobado) : true;
+    document.getElementById('actorEditExtraActions')?.classList.toggle('hidden', !isEdit);
+    document.getElementById('btnSaveActorSubmit').textContent = isEdit ? 'Guardar Cambios del Actor' : 'Crear y Habilitar Actor';
+
+    actualizarResumenPermisosActorModal();
+    adminActorDialog.showModal();
+  }
+
+  document.getElementById('btnOpenCreateActorModal')?.addEventListener('click', () => abrirModalActorAdmin(null));
+
+  document.getElementById('adminActorForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('actorEditUserId').value.trim();
+    const pwdVal = document.getElementById('actorPasswordInput').value;
+    const payload = {
+      name: document.getElementById('actorNameInput').value.trim(),
+      email: document.getElementById('actorEmailInput').value.trim(),
+      rol: document.getElementById('actorRoleSelect').value,
+      estado: document.getElementById('actorStatusSelect').value,
+      documento_identidad: document.getElementById('actorDocInput').value.trim(),
+      telefono: document.getElementById('actorPhoneInput').value.trim(),
+      wallet_address: document.getElementById('actorWalletInput').value.trim(),
+      bio: document.getElementById('actorBioInput').value.trim(),
+      email_verificado: Boolean(document.getElementById('actorEmailVerifiedChk').checked),
+      kyc_aprobado: Boolean(document.getElementById('actorKycApprovedChk').checked)
+    };
+    if (!editId || pwdVal.trim() !== '') {
+      payload.password = pwdVal;
+    }
+
+    const url = editId ? `/api/v1/admin/users/${encodeURIComponent(editId)}` : '/api/v1/admin/users';
+    const method = editId ? 'PATCH' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('adminActorFeedbackMsg', data.message || data.error || 'No se pudo guardar el actor.', 'error');
+      return;
+    }
+
+    adminActorDialog.close();
+    await cargarUsuariosAdmin();
+    mostrarFeedbackDialog(
+      'adminFeedbackMsg',
+      editId
+        ? `✓ Actor ${data.name} (${data.role}) actualizado correctamente.`
+        : `✓ Nuevo actor ${data.name} creado con rol ${data.role} y estado ${data.status}.`,
+      'success'
+    );
+  });
+
+  document.getElementById('btnAdminActorSendOtp')?.addEventListener('click', async () => {
+    const uid = document.getElementById('actorEditUserId').value.trim();
+    if (!uid) return;
+    const res = await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/send-verification`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.authToken}` }
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('adminActorFeedbackMsg', d.message || 'No se pudo generar el código OTP.', 'error');
+      return;
+    }
+    const extra = d.codigo_asistido ? ` Código de soporte: ${d.codigo_asistido}` : '';
+    mostrarFeedbackDialog('adminActorFeedbackMsg', `📨 Código OTP de 6 dígitos enviado (${d.modo_entrega}).${extra}`, 'success');
+  });
+
+  document.getElementById('btnAdminActorDelete')?.addEventListener('click', async () => {
+    const uid = document.getElementById('actorEditUserId').value.trim();
+    if (!uid) return;
+    const res = await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${state.authToken}` }
+    });
+    if (res.status === 204) {
+      adminActorDialog.close();
+      await cargarUsuariosAdmin();
+      mostrarFeedbackDialog('adminFeedbackMsg', `🗑️ Cuenta ${uid} eliminada del registro.`, 'success');
+      return;
+    }
+    const d = await res.json().catch(() => ({}));
+    mostrarFeedbackDialog('adminActorFeedbackMsg', d.message || d.error || 'No se pudo eliminar la cuenta.', 'error');
+  });
+
+  function actualizarEstadisticasUsuariosAdmin(allUsers) {
+    const list = Array.isArray(allUsers) ? allUsers : [];
+    const setNum = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    setNum('statTotalUsers', list.length);
+    setNum('statPendingUsers', list.filter((u) => u.status === 'PENDIENTE' || !u.email_verificado).length);
+    setNum('statBidders', list.filter((u) => u.role === 'POSTOR').length);
+    setNum('statSellers', list.filter((u) => u.role === 'VENDEDOR').length);
+    setNum('statAuctioneers', list.filter((u) => u.role === 'MARTILLERO').length);
+    setNum('statAdmins', list.filter((u) => u.role === 'ADMIN').length);
+  }
+
   async function cargarUsuariosAdmin() {
-    const tbody = document.getElementById('adminUsersTableBody');
     const params = new URLSearchParams();
     const rf = document.getElementById('adminFilterRole').value;
     const sf = document.getElementById('adminFilterStatus').value;
@@ -2343,13 +2731,49 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     const users = await res.json();
+    state.adminUsersCache = Array.isArray(users) ? users : [];
+    if (!rf && !sf) {
+      actualizarEstadisticasUsuariosAdmin(state.adminUsersCache);
+    } else {
+      fetch('/api/v1/admin/users', { headers: { Authorization: `Bearer ${state.authToken}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((all) => { if (all) actualizarEstadisticasUsuariosAdmin(all); })
+        .catch(() => {});
+    }
+    renderizarTablaUsuariosAdminFiltrada();
+  }
+
+  function renderizarTablaUsuariosAdminFiltrada() {
+    const tbody = document.getElementById('adminUsersTableBody');
+    if (!tbody) return;
     tbody.innerHTML = '';
 
-    users.forEach((u) => {
+    const q = (document.getElementById('adminUserSearchInput')?.value || '').trim().toLowerCase();
+    const ef = document.getElementById('adminFilterEmailVerified')?.value || '';
+
+    const filtrados = (state.adminUsersCache || []).filter((u) => {
+      if (ef === 'VERIFICADO' && !u.email_verificado) return false;
+      if (ef === 'SIN_VERIFICAR' && u.email_verificado) return false;
+      if (!q) return true;
+      const hay = `${u.name || ''} ${u.email || ''} ${u.documento_identidad || ''} ${u.telefono || ''} ${u.role || ''} ${u.requested_role || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (filtrados.length === 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="6">No se encontraron usuarios o actores con ese criterio.</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    filtrados.forEach((u) => {
       const reqRole = u.requested_role || u.role || 'POSTOR';
       const initialSelectRole = u.status === 'PENDIENTE' && u.requested_role ? u.requested_role : u.role;
+      const emailBadge = u.email_verificado
+        ? `<span class="kyc-pill-ok">📧 Correo OK</span>`
+        : `<span class="kyc-pill-pending">📩 Correo sin validar</span>`;
       const kycBadge = u.kyc_aprobado
-        ? `<span class="kyc-pill-ok">✓ KYC Verificado</span>`
+        ? `<span class="kyc-pill-ok">✓ KYC OK</span>`
         : `<span class="kyc-pill-pending">⏳ Sin KYC</span>`;
 
       const tr = document.createElement('tr');
@@ -2370,11 +2794,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         </td>
         <td>
           <div><strong>${escaparHTML(u.status)}</strong></div>
-          <div style="margin-top:4px;">${kycBadge}</div>
+          <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${emailBadge} ${kycBadge}</div>
         </td>
         <td>
           <div class="admin-action-group">
             <button type="button" class="btn-table-act approve" data-action="approve" data-id="${escaparHTML(u.id)}">✅ Verificar y Activar</button>
+            <button type="button" class="btn-pill-quick" data-action="manage" data-id="${escaparHTML(u.id)}">⚙️ Gestionar</button>
+            ${!u.email_verificado
+              ? `<button type="button" class="btn-pill-quick" data-action="send-otp" data-id="${escaparHTML(u.id)}">📨 Código OTP</button>`
+              : ''}
             <button type="button" class="btn-table-act suspend" data-action="suspend" data-id="${escaparHTML(u.id)}">⏸️ Suspender</button>
             <button type="button" class="btn-table-act block" data-action="block" data-id="${escaparHTML(u.id)}">🚫 Bloquear</button>
           </div>
@@ -2394,6 +2822,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         if (r.ok) {
           mostrarFeedbackDialog('adminFeedbackMsg', `✓ Rol actualizado a ${nuevoRol}. Pulsa "Verificar y Activar" si la cuenta aún está PENDIENTE.`, 'success');
+          await cargarUsuariosAdmin();
+        } else {
+          const errD = await r.json().catch(() => ({}));
+          mostrarFeedbackDialog('adminFeedbackMsg', errD.message || 'No se pudo cambiar el rol.', 'error');
         }
       });
     });
@@ -2405,6 +2837,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         const row = btn.closest('tr');
         const roleSelect = row?.querySelector('.admin-role-select');
         const chosenRole = roleSelect?.value || 'POSTOR';
+
+        if (action === 'manage') {
+          const found = (state.adminUsersCache || []).find((x) => x.id === uid);
+          if (found) abrirModalActorAdmin(found);
+          return;
+        }
+
+        if (action === 'send-otp') {
+          const rOtp = await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/send-verification`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${state.authToken}` }
+          });
+          const dOtp = await rOtp.json().catch(() => ({}));
+          if (rOtp.ok) {
+            const codeTxt = dOtp.codigo_asistido ? ` (Código asistido: ${dOtp.codigo_asistido})` : '';
+            mostrarFeedbackDialog('adminFeedbackMsg', `📨 Código OTP de 6 dígitos enviado al usuario ${uid} vía ${dOtp.modo_entrega}.${codeTxt}`, 'success');
+          } else {
+            mostrarFeedbackDialog('adminFeedbackMsg', dOtp.message || 'No se pudo enviar el código OTP.', 'error');
+          }
+          return;
+        }
 
         if (action === 'approve') {
           await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/role`, {

@@ -30,6 +30,38 @@ type PasswordHashUpdater interface {
 	UpdatePasswordHash(ctx context.Context, id, passwordHash string) error
 }
 
+// EmailSenderPort define el contrato de salida para despacho real (SMTP) o asistido de códigos OTP.
+type EmailSenderPort interface {
+	SendVerificationCode(ctx context.Context, toEmail, toName, code string) (deliveryMode string, err error)
+	IsConfigured() bool
+	ProviderSummary() string
+}
+
+// AdminUpdateUserParams agrupa los campos editables integralmente por un Administrador sobre cualquier actor.
+type AdminUpdateUserParams struct {
+	Name          string
+	Email         string
+	Role          UserRole
+	RequestedRole UserRole
+	Status        UserStatus
+	EmailVerified bool
+	KYCApproved   bool
+	DocumentID    string
+	Phone         string
+	WalletAddress string
+	Bio           string
+}
+
+// UserGovernanceRepository extiende la gestión de identidad con códigos OTP, políticas globales y CRUD de actores.
+type UserGovernanceRepository interface {
+	SaveEmailOTP(ctx context.Context, userID, otpHash string, expiresAt time.Time) error
+	MarkEmailVerified(ctx context.Context, userID string, newStatus UserStatus, newRole UserRole, kycApproved bool) error
+	AdminUpdateUser(ctx context.Context, userID string, params AdminUpdateUserParams) error
+	DeleteUserWithoutHistory(ctx context.Context, userID string) error
+	GetAuthPolicy(ctx context.Context) (AuthGovernancePolicy, error)
+	SaveAuthPolicy(ctx context.Context, policy AuthGovernancePolicy) (AuthGovernancePolicy, error)
+}
+
 // SocialComment representa un comentario dentro de una publicación de la comunidad.
 type SocialComment struct {
 	ID         string    `json:"id"`

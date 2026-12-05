@@ -290,3 +290,106 @@ func TestBootstrapAdminSyncsUpdatedPasswordHashAndRepairsStatus(t *testing.T) {
 		t.Fatalf("expected login with synced admin password to succeed, err=%v resp=%+v", err, resp)
 	}
 }
+
+type fakeEmailSender struct {
+	configured bool
+	lastEmail  string
+	lastCode   string
+}
+
+func (f *fakeEmailSender) SendVerificationCode(_ context.Context, toEmail, _, code string) (string, error) {
+	f.lastEmail = toEmail
+	f.lastCode = code
+	if f.configured {
+		return "SMTP", nil
+	}
+	return "SANDBOX_ASISTIDO", nil
+}
+
+func (f *fakeEmailSender) IsConfigured() bool { return f.configured }
+func (f *fakeEmailSender) ProviderSummary() string {
+	if f.configured {
+		return "SMTP (smtp.livebid.pe:587)"
+	}
+	return "SANDBOX_ASISTIDO"
+}
+
+func TestEmailValidationOTPVerificationAndAdminGovernance(t *testing.T) {
+	ctx := context.Background()
+	repo := &authUserRepo{}
+	mailer := &fakeEmailSender{configured: true}
+	service := services.NewAuthService(repo, authHasher{}, authTokenIssuer{}).WithEmailVerification(mailer)
+
+	// 1. Rechazo de correo malformado y de correo desechable
+	if _, err := service.Register(ctx, services.RegisterUserCmd{
+		Name: "Invalido", Email: "sin-tld@localhost", Password: "Password123!",
+	}); !errors.Is(err, domain.ErrInvalidEmail) {
+		t.Fatalf("expected ErrInvalidEmail, got %v", err)
+	}
+	if _, err := service.Register(ctx, services.RegisterUserCmd{
+		Name: "Desechable", Email: "fake@yopmail.com", Password: "Password123!",
+	}); !errors.Is(err, domain.ErrDisposableEmail) {
+		t.Fatalf("expected ErrDisposableEmail, got %v", err)
+	}
+
+	// 2. Registro de POSTOR con SMTP configurado: no filtra codigo_asistido en JSON público y bloquea login antes de validar OTP
+	regView, err := service.Register(ctx, services.RegisterUserCmd{
+		Name: "Valeria Postora", Email: "valeria@livebid.pe", Password: "Password123!", RequestedRole: domain.RoleBidder,
+	})
+	if err != nil {
+		t.Fatalf("register failed: %v", err)
+	}
+	if regView.EmailVerified || regView.Verification == nil || regView.Verification.CodigoAsistido != "" {
+		t.Fatalf("unexpected verification metadata when SMTP configured: %+v", regView.Verification)
+	}
+	if len(mailer.lastCode) != 6 {
+		t.Fatalf("expected 6-digit OTP sent to mailer, got %q", mailer.lastCode)
+	}
+
+	if _, err := service.Login(ctx, services.LoginCmd{
+		Email: "valeria@livebid.pe", Password: "Password123!",
+	}); !errors.Is(err, domain.ErrEmailNotVerified) {
+		t.Fatalf("expected ErrEmailNotVerified before OTP check, got %v", err)
+	}
+
+	if _, err := service.VerifyEmailCode(ctx, "valeria@livebid.pe", "000000"); err != nil && mailer.lastCode == "000000" {
+		t.Fatalf("unexpected failure for matching code: %v", err)
+	} else if mailer.lastCode != "000000" && !errors.Is(err, domain.ErrInvalidVerificationCode) {
+		t.Fatalf("expected ErrInvalidVerificationCode for wrong OTP, got %v", err)
+	}
+
+	// 3. Validar OTP real -> activa automáticamente al POSTOR e inicia sesión inmediata
+	verifyRes, err := service.VerifyEmailCode(ctx, "valeria@livebid.pe", mailer.lastCode)
+	if err != nil {
+		t.Fatalf("verify email code failed: %v", err)
+	}
+	if !verifyRes.Verified || !verifyRes.AutoLoggedIn || verifyRes.AccessToken == "" || verifyRes.User.Status != domain.UserActive {
+		t.Fatalf("expected immediate auto-login for verified bidder, got %+v", verifyRes)
+	}
+
+	// 4. Gobernanza Admin: alta directa de actor MARTILLERO y protección de cuenta raíz
+	adminRepo := &authUserRepo{}
+	adminSvc := services.NewAuthService(adminRepo, authHasher{}, authTokenIssuer{}).WithEmailVerification(mailer)
+	createdActor, err := adminSvc.AdminCreateUser(ctx, services.AdminCreateUserCmd{
+		Name:     "Martillero Colegiado",
+		Email:    "martillero.oficial@livebid.pe",
+		Password: "Martillero2026!",
+		Role:     domain.RoleAuctioneer,
+		Status:   domain.UserActive,
+	})
+	if err != nil || createdActor.Role != domain.RoleAuctioneer || !createdActor.EmailVerified {
+		t.Fatalf("expected active verified MARTILLERO, err=%v view=%+v", err, createdActor)
+	}
+
+	newRole := domain.RoleSeller
+	updatedActor, err := adminSvc.AdminUpdateUser(ctx, "usr_admin_root", createdActor.ID, services.AdminUpdateUserCmd{
+		Role: &newRole,
+	})
+	if err != nil || updatedActor.Role != domain.RoleSeller {
+		t.Fatalf("expected updated role VENDEDOR, err=%v view=%+v", err, updatedActor)
+	}
+
+	if err := adminSvc.AdminDeleteUser(ctx, "usr_admin_root", "usr_admin_root"); !errors.Is(err, domain.ErrCannotDeleteProtectedAdmin) {
+		t.Fatalf("expected ErrCannotDeleteProtectedAdmin on root delete, got %v", err)
+	}
+}

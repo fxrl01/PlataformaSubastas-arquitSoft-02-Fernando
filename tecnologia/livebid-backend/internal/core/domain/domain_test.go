@@ -180,3 +180,38 @@ func TestUserValidationRolesStatusesAndAuctionHelpers(t *testing.T) {
 		t.Fatal("unexpected guarantee ratio calculation")
 	}
 }
+
+func TestValidateEmailAddressAndGovernanceDefaults(t *testing.T) {
+	pol := domain.DefaultAuthGovernancePolicy()
+	if !pol.RequireEmailVerification || !pol.AutoActivateVerifiedBidders || pol.AutoActivateVerifiedSellers {
+		t.Fatalf("unexpected default auth governance policy: %+v", pol)
+	}
+
+	valid, err := domain.ValidateEmailAddress("  Fernando.Olivares+vip@LiveBid.PE ")
+	if err != nil || valid != "fernando.olivares+vip@livebid.pe" {
+		t.Fatalf("expected normalized valid email, got %q err=%v", valid, err)
+	}
+
+	invalidSamples := []string{
+		"",
+		"a@b.c",
+		"con espacio@livebid.pe",
+		"doble@@livebid.pe",
+		"usuario@ab",
+		"usuario@localhost",
+		"usuario@-dominio.com",
+		"usuario@dominio-.com",
+		"usuario@dom_inio.com",
+		"usuario@dominio.c",
+		"usuario@dominio.12",
+	}
+	for _, sample := range invalidSamples {
+		if _, err := domain.ValidateEmailAddress(sample); err != domain.ErrInvalidEmail {
+			t.Fatalf("expected ErrInvalidEmail for %q, got %v", sample, err)
+		}
+	}
+
+	if _, err := domain.ValidateEmailAddress("temporal@yopmail.com"); err != domain.ErrDisposableEmail {
+		t.Fatalf("expected ErrDisposableEmail for yopmail.com, got %v", err)
+	}
+}
