@@ -203,6 +203,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Email: request.Email, Password: request.Password,
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrEmailNotVerified) {
+			dispatch, _ := h.auth.ResendVerificationCode(r.Context(), request.Email)
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error":               "email_not_verified",
+				"message":             "Enviamos un código de 6 dígitos a tu correo para confirmar tu cuenta e ingresar.",
+				"verificacion_correo": dispatch,
+			})
+			return
+		}
 		writeAuthError(w, err)
 		return
 	}
@@ -505,7 +514,7 @@ func writeAuthError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrEmailNotVerified):
 		writeJSON(w, http.StatusForbidden, map[string]string{
 			"error":   "email_not_verified",
-			"message": "Debes validar tu correo electrónico ingresando el código de 6 dígitos antes de iniciar sesión.",
+			"message": "Enviamos un código de 6 dígitos a tu correo para confirmar tu cuenta e ingresar.",
 		})
 	case errors.Is(err, domain.ErrAccountPendingApproval):
 		writeJSON(w, http.StatusForbidden, map[string]string{

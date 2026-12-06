@@ -289,6 +289,17 @@ func TestBootstrapAdminSyncsUpdatedPasswordHashAndRepairsStatus(t *testing.T) {
 	if err != nil || resp.AccessToken == "" || resp.User.Role != domain.RoleAdmin {
 		t.Fatalf("expected login with synced admin password to succeed, err=%v resp=%+v", err, resp)
 	}
+
+	// También debe sincronizar si el propietario cambia ADMIN_BOOTSTRAP_EMAIL sobre usr_admin_root existente
+	renamedView, err := service.BootstrapAdmin(context.Background(), "Admin Root", "fernando.admin@livebid.pe", "ClavePersonal2026!")
+	if err != nil || renamedView.Email != "fernando.admin@livebid.pe" {
+		t.Fatalf("expected BootstrapAdmin to update usr_admin_root email, err=%v view=%+v", err, renamedView)
+	}
+	if _, err := service.Login(context.Background(), services.LoginCmd{
+		Email: "fernando.admin@livebid.pe", Password: "ClavePersonal2026!",
+	}); err != nil {
+		t.Fatalf("expected login with updated admin email and password to succeed, got %v", err)
+	}
 }
 
 type fakeEmailSender struct {

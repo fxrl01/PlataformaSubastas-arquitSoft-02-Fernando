@@ -1777,13 +1777,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function mostrarPasoConfirmacionCorreo(emailDestino, dispatchInfo, keepFeedback = false) {
+    document.getElementById('verifyEmailAddress').value = emailDestino;
+    const lbl = document.getElementById('verifyTargetEmailLabel');
+    if (lbl) lbl.textContent = emailDestino;
+    document.getElementById('verifyOtpInput').value = '';
+    mostrarCodigoAsistidoUI(dispatchInfo);
+    cambiarTabAuth('verify', false, keepFeedback);
+    document.getElementById('verifyOtpInput')?.focus();
+  }
+
   function cambiarTabAuth(tab, modoVendedor = false, keepFeedback = false) {
+    const isVerifyStep = tab === 'verify';
+    document.getElementById('authTabsBar')?.classList.toggle('hidden', isVerifyStep);
+    const titleEl = document.getElementById('authDialogTitle');
+    if (titleEl) {
+      titleEl.textContent = isVerifyStep ? 'Confirma tu correo electrónico' : 'Ingresa o Crea tu Cuenta';
+    }
+
     document.querySelectorAll('[data-auth-tab]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-auth-tab') === tab);
     });
     document.getElementById('loginForm')?.classList.toggle('hidden', tab !== 'login');
     document.getElementById('registerForm')?.classList.toggle('hidden', tab !== 'register');
-    document.getElementById('verifyEmailForm')?.classList.toggle('hidden', tab !== 'verify');
+    document.getElementById('verifyEmailForm')?.classList.toggle('hidden', !isVerifyStep);
     document.getElementById('sellerOnboardingBanner')?.classList.toggle('hidden', !modoVendedor);
     if (!keepFeedback) {
       document.getElementById('authFeedbackMsg')?.classList.add('hidden');
@@ -1791,7 +1808,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (modoVendedor) {
       document.getElementById('regRole').value = 'VENDEDOR';
     }
-    if (tab === 'verify') {
+    if (isVerifyStep) {
       startWebOtpListener();
     } else {
       stopWebOtpListener();
@@ -1817,10 +1834,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     authDialog.showModal();
   });
 
-  document.getElementById('btnGoVerifyFromLogin')?.addEventListener('click', () => {
-    const loginMail = document.getElementById('loginEmail')?.value.trim() || '';
-    if (loginMail) document.getElementById('verifyEmailAddress').value = loginMail;
-    cambiarTabAuth('verify', false);
+  document.getElementById('btnBackToRegister')?.addEventListener('click', () => {
+    const prevEmail = document.getElementById('verifyEmailAddress')?.value || '';
+    cambiarTabAuth('register', false);
+    if (prevEmail) document.getElementById('regEmail').value = prevEmail;
+    document.getElementById('regEmail')?.focus();
   });
 
   document.getElementById('btnUseAssistedCode')?.addEventListener('click', () => {
@@ -1881,18 +1899,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (data.error === 'email_not_verified') {
-        document.getElementById('verifyEmailAddress').value = emailVal;
-        cambiarTabAuth('verify', false, true);
+        mostrarPasoConfirmacionCorreo(emailVal, data.verificacion_correo || null, true);
         mostrarFeedbackDialog(
           'authFeedbackMsg',
-          data.message || 'Debes validar tu correo con el código de 6 dígitos antes de ingresar.',
-          'error'
+          data.message || 'Enviamos un código de 6 dígitos a tu correo para confirmar tu cuenta e ingresar.',
+          'success'
         );
         return;
       }
       mostrarFeedbackDialog(
         'authFeedbackMsg',
-        data.message || 'Correo o contraseña incorrectos, o cuenta pendiente de verificación.',
+        data.message || 'Correo o contraseña incorrectos.',
         'error'
       );
       return;
@@ -1934,7 +1951,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const verif = data.verificacion_correo || {};
 
     mostrarToast(
-      `✅ ¡Cuenta creada! El correo ${data.email} quedó registrado con solicitud de rol ${reqRole}. Valida tu código de 6 dígitos para continuar.`,
+      `✅ ¡Cuenta creada! El correo ${data.email} quedó registrado con solicitud de rol ${reqRole}. Confirma el código enviado a tu correo.`,
       'success'
     );
     e.target.reset();
@@ -1946,15 +1963,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    document.getElementById('verifyEmailAddress').value = data.email;
-    document.getElementById('verifyOtpInput').value = '';
-    mostrarCodigoAsistidoUI(verif);
-    cambiarTabAuth('verify', false, true);
-    const destinoMsg = verif.modo_entrega === 'SMTP'
-      ? `📧 Enviamos un código de 6 dígitos a ${data.email}. Ingrésalo abajo para validar tu correo.`
-      : `📬 Cuenta registrada para ${data.email}. Ingresa el código de verificación de 6 dígitos para continuar.`;
-    mostrarFeedbackDialog('authFeedbackMsg', destinoMsg, 'success');
-    document.getElementById('verifyOtpInput')?.focus();
+    mostrarPasoConfirmacionCorreo(data.email, verif, false);
   });
 
   document.getElementById('verifyEmailForm')?.addEventListener('submit', async (e) => {

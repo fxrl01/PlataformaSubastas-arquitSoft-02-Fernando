@@ -183,7 +183,7 @@ func TestUserValidationRolesStatusesAndAuctionHelpers(t *testing.T) {
 
 func TestValidateEmailAddressAndGovernanceDefaults(t *testing.T) {
 	pol := domain.DefaultAuthGovernancePolicy()
-	if !pol.RequireEmailVerification || !pol.AutoActivateVerifiedBidders || pol.AutoActivateVerifiedSellers {
+	if !pol.RequireEmailVerification || !pol.AutoActivateVerifiedBidders || !pol.AutoActivateVerifiedSellers {
 		t.Fatalf("unexpected default auth governance policy: %+v", pol)
 	}
 	if !domain.IsPublicRegistrableRole(domain.RoleBidder) || !domain.IsPublicRegistrableRole(domain.RoleSeller) {

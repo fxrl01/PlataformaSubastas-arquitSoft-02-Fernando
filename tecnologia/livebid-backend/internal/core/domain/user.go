@@ -137,7 +137,7 @@ func DefaultAuthGovernancePolicy() AuthGovernancePolicy {
 	return AuthGovernancePolicy{
 		RequireEmailVerification:    true,
 		AutoActivateVerifiedBidders: true,
-		AutoActivateVerifiedSellers: false,
+		AutoActivateVerifiedSellers: true,
 	}
 }
 

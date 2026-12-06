@@ -29,12 +29,12 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 			id SMALLINT PRIMARY KEY CHECK (id = 1),
 			require_email_verification BOOLEAN NOT NULL DEFAULT TRUE,
 			auto_activate_verified_bidders BOOLEAN NOT NULL DEFAULT TRUE,
-			auto_activate_verified_sellers BOOLEAN NOT NULL DEFAULT FALSE,
+			auto_activate_verified_sellers BOOLEAN NOT NULL DEFAULT TRUE,
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 		INSERT INTO configuracion_auth_politica
 			(id, require_email_verification, auto_activate_verified_bidders, auto_activate_verified_sellers)
-		VALUES (1, TRUE, TRUE, FALSE)
+		VALUES (1, TRUE, TRUE, TRUE)
 		ON CONFLICT (id) DO NOTHING;
 
 		ALTER TABLE subastas ADD COLUMN IF NOT EXISTS martillero_id VARCHAR(64) REFERENCES usuarios(id);

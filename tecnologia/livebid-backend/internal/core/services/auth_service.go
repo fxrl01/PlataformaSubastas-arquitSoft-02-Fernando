@@ -435,13 +435,21 @@ func (s *AuthService) dispatchOTPForUser(ctx context.Context, user *domain.User,
 	}, nil
 }
 
-// BootstrapAdmin garantiza que exista una cuenta ADMIN activa y con correo verificado en el arranque.
+// BootstrapAdmin garantiza que exista una cuenta ADMIN activa y sincronizada con ADMIN_BOOTSTRAP_EMAIL y ADMIN_BOOTSTRAP_PASSWORD.
 func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password string) (UserView, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
+	email = strings.ToLower(strings.Trim(strings.TrimSpace(email), `"'`))
+	password = strings.Trim(strings.TrimRight(password, "\r\n"), `"'`)
 	if email == "" || len(password) < 8 {
 		return UserView{}, domain.ErrInvalidUser
 	}
 	existing, err := s.users.FindByEmail(ctx, email)
+	if errors.Is(err, domain.ErrUserNotFound) {
+		// Si el propietario cambió ADMIN_BOOTSTRAP_EMAIL en .env, sincronizar sobre usr_admin_root existente
+		if byRootID, idErr := s.users.FindByID(ctx, "usr_admin_root"); idErr == nil && byRootID != nil {
+			existing = byRootID
+			err = nil
+		}
+	}
 	if err == nil && existing != nil {
 		if s.hasher.Compare(existing.PasswordHash, password) != nil {
 			if newHash, hErr := s.hasher.Hash(password); hErr == nil {
@@ -451,10 +459,25 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 				existing.PasswordHash = newHash
 			}
 		}
-		if gov, ok := s.users.(domain.UserGovernanceRepository); ok && (!existing.EmailVerified || existing.Role != domain.RoleAdmin || existing.Status != domain.UserActive || !existing.KYCApproved) {
-			_ = gov.MarkEmailVerified(ctx, existing.ID, domain.UserActive, domain.RoleAdmin, true)
+		if gov, ok := s.users.(domain.UserGovernanceRepository); ok &&
+			(existing.Email != email || !existing.EmailVerified || existing.Role != domain.RoleAdmin || existing.Status != domain.UserActive || !existing.KYCApproved) {
+			_ = gov.AdminUpdateUser(ctx, existing.ID, domain.AdminUpdateUserParams{
+				Name:          existing.Name,
+				Email:         email,
+				Role:          domain.RoleAdmin,
+				RequestedRole: domain.RoleAdmin,
+				Status:        domain.UserActive,
+				EmailVerified: true,
+				KYCApproved:   true,
+				DocumentID:    existing.DocumentID,
+				Phone:         existing.Phone,
+				WalletAddress: existing.WalletAddress,
+				Bio:           existing.Bio,
+			})
+			existing.Email = email
 			existing.EmailVerified = true
 			existing.Role = domain.RoleAdmin
+			existing.RequestedRole = domain.RoleAdmin
 			existing.Status = domain.UserActive
 			existing.KYCApproved = true
 		} else if adminRepo, ok := s.users.(domain.AdminUserRepository); ok {
@@ -467,10 +490,12 @@ func (s *AuthService) BootstrapAdmin(ctx context.Context, name, email, password 
 				existing.Status = domain.UserActive
 				existing.KYCApproved = true
 			}
+			existing.Email = email
 			existing.EmailVerified = true
 		} else if existing.Status != domain.UserActive {
 			_ = s.users.UpdateStatus(ctx, existing.ID, domain.UserActive)
 			existing.Status = domain.UserActive
+			existing.Email = email
 			existing.EmailVerified = true
 		}
 		return toUserView(existing), nil

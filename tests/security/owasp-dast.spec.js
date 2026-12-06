@@ -1,6 +1,28 @@
 // @ts-check
+const fs = require('fs');
 const path = require('path');
 const { test, expect } = require(path.join(__dirname, '../e2e/node_modules/@playwright/test'));
+
+function resolveAdminCredentials() {
+  const envMap = {};
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, '../../.env'), 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || !t.includes('=')) continue;
+      const idx = t.indexOf('=');
+      const k = t.slice(0, idx).trim();
+      const v = t.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
+      envMap[k] = v;
+    }
+  } catch (_) {}
+  return {
+    email: process.env.ADMIN_BOOTSTRAP_EMAIL || envMap.ADMIN_BOOTSTRAP_EMAIL || 'admin@livebid.pe',
+    password: process.env.ADMIN_BOOTSTRAP_PASSWORD || envMap.ADMIN_BOOTSTRAP_PASSWORD || 'AdminLiveBid2026!',
+  };
+}
+
+const ADMIN_CREDS = resolveAdminCredentials();
 
 test.describe('LiveBid — Suite Dinámica de Seguridad OWASP (DAST: Cabeceras, Auth/RBAC, Rate Limit, DoS y XSS)', () => {
   test('OWASP A05: Cabeceras de endurecimiento HTTP presentes y vitrina pública sanitizada sin datos privados', async ({ request }) => {
@@ -16,7 +38,7 @@ test.describe('LiveBid — Suite Dinámica de Seguridad OWASP (DAST: Cabeceras, 
     const vitrina = await request.get('/api/v1/vendedores/usr_admin_root/vitrina');
     expect(vitrina.ok()).toBeTruthy();
     const raw = await vitrina.text();
-    expect(raw).not.toContain('admin@livebid.pe');
+    expect(raw).not.toContain(ADMIN_CREDS.email.toLowerCase());
     expect(raw).not.toContain('password');
     expect(raw).not.toContain('document_id');
   });
@@ -53,7 +75,7 @@ test.describe('LiveBid — Suite Dinámica de Seguridad OWASP (DAST: Cabeceras, 
     expect(userId).toBeTruthy();
 
     const adminLogin = await request.post('/api/v1/auth/login', {
-      data: { email: 'admin@livebid.pe', password: 'AdminLiveBid2026!' },
+      data: { email: ADMIN_CREDS.email, password: ADMIN_CREDS.password },
     });
     expect(adminLogin.ok()).toBeTruthy();
     const { access_token: adminToken } = await adminLogin.json();

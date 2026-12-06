@@ -1,5 +1,28 @@
 // @ts-check
+const fs = require('fs');
+const path = require('path');
 const { test, expect } = require('@playwright/test');
+
+function resolveAdminCredentials() {
+  const envMap = {};
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, '../../.env'), 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || !t.includes('=')) continue;
+      const idx = t.indexOf('=');
+      const k = t.slice(0, idx).trim();
+      const v = t.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
+      envMap[k] = v;
+    }
+  } catch (_) {}
+  return {
+    email: process.env.ADMIN_BOOTSTRAP_EMAIL || envMap.ADMIN_BOOTSTRAP_EMAIL || 'admin@livebid.pe',
+    password: process.env.ADMIN_BOOTSTRAP_PASSWORD || envMap.ADMIN_BOOTSTRAP_PASSWORD || 'AdminLiveBid2026!'
+  };
+}
+
+const ADMIN_CREDS = resolveAdminCredentials();
 
 test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBouncer + Postgres + Redis', () => {
   test('Gateway Nginx balancea entre réplicas Go y aplica caché HTTP en estáticos', async ({ request }) => {
@@ -122,8 +145,8 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       // 2. Navegador Admin: Iniciar sesión como ADMIN y aprobar KYC del Postor
       await adminPage.goto('/');
       await adminPage.locator('#btnOpenAuthModal').click();
-      await adminPage.locator('#loginEmail').fill('admin@livebid.pe');
-      await adminPage.locator('#loginPassword').fill('AdminLiveBid2026!');
+      await adminPage.locator('#loginEmail').fill(ADMIN_CREDS.email);
+      await adminPage.locator('#loginPassword').fill(ADMIN_CREDS.password);
       await adminPage.locator('#loginForm button[type="submit"]').click();
       await expect(adminPage.locator('#btnOpenAdminModal')).toBeVisible({ timeout: 10_000 });
 
@@ -238,8 +261,8 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       // 2. Admin inicia sesión, cambia explícitamente el rol en el dropdown a VENDEDOR y activa KYC
       await adminPage.goto('/');
       await adminPage.locator('#btnOpenAuthModal').click();
-      await adminPage.locator('#loginEmail').fill('admin@livebid.pe');
-      await adminPage.locator('#loginPassword').fill('AdminLiveBid2026!');
+      await adminPage.locator('#loginEmail').fill(ADMIN_CREDS.email);
+      await adminPage.locator('#loginPassword').fill(ADMIN_CREDS.password);
       await adminPage.locator('#loginForm button[type="submit"]').click();
       await expect(adminPage.locator('#btnOpenAdminModal')).toBeVisible({ timeout: 10_000 });
 
@@ -316,9 +339,11 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
     const adminPage = await adminCtx.newPage();
 
     try {
-      // 1. Verificar bloqueo de correos desechables y transición automática a Validar Correo (OTP de 6 dígitos)
+      // 1. Verificar modal limpio de 2 pestañas (sin pestaña ni botones extra de validación), bloqueo de correos desechables y transición automática al paso 2
       await userPage.goto('/');
       await userPage.locator('#btnOpenAuthModal').click();
+      await expect(userPage.locator('#authTabsBar [data-auth-tab]')).toHaveCount(2);
+      await expect(userPage.locator('#btnGoVerifyFromLogin')).toHaveCount(0);
       await userPage.locator('[data-auth-tab="register"]').click();
       await expect(userPage.locator('#regRole option')).toHaveCount(2);
 
@@ -331,28 +356,29 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       await userPage.locator('#registerForm button[type="submit"]').click();
       await expect(userPage.locator('#authFeedbackMsg')).toContainText('desechable', { timeout: 10_000 });
 
-      // Registrar con correo válido -> pasa automáticamente a #verifyEmailForm con código de 6 dígitos
+      // Registrar con correo válido -> pasa automáticamente a la tarjeta limpia de confirmación de 6 dígitos (ocultando las pestañas)
       await userPage.locator('#regEmail').fill(bidderEmail);
       await userPage.locator('#registerForm button[type="submit"]').click();
       await expect(userPage.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
-      await expect(userPage.locator('#verifyEmailAddress')).toHaveValue(bidderEmail);
+      await expect(userPage.locator('#authTabsBar')).toBeHidden();
+      await expect(userPage.locator('#verifyTargetEmailLabel')).toHaveText(bidderEmail);
 
-      // Si intenta iniciar sesión sin validar primero el OTP, lo redirige a validar correo
+      // Si regresa e intenta iniciar sesión sin haber validado el correo, el sistema le envía un nuevo código y abre automáticamente la confirmación
+      await userPage.locator('#btnBackToRegister').click();
       await userPage.locator('[data-auth-tab="login"]').click();
       await userPage.locator('#loginEmail').fill(bidderEmail);
       await userPage.locator('#loginPassword').fill('ValidPass!2026');
       await userPage.locator('#loginForm button[type="submit"]').click();
       await expect(userPage.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
-      await expect(userPage.locator('#authFeedbackMsg')).toContainText('código de 6 dígitos');
+      await expect(userPage.locator('#verifyTargetEmailLabel')).toHaveText(bidderEmail);
 
-      // Reenviar / obtener el código OTP de 6 dígitos (compatible tanto con Modo Asistido como con SMTP Real activo)
-      await userPage.locator('#btnResendOtp').click();
+      // Obtener el código OTP de 6 dígitos (compatible tanto con Modo Asistido como con SMTP Real activo) y entrar directo
       const assistedVisible = await userPage.locator('#verifyAssistedCodeBanner').isVisible().catch(() => false);
       if (assistedVisible) {
         await userPage.locator('#btnUseAssistedCode').click();
       } else {
         const admLogin = await request.post('/api/v1/auth/login', {
-          data: { email: 'admin@livebid.pe', password: 'AdminLiveBid2026!' }
+          data: { email: ADMIN_CREDS.email, password: ADMIN_CREDS.password }
         });
         const { access_token: admTok } = await admLogin.json();
         const usersResp = await request.get('/api/v1/admin/users', {
@@ -374,8 +400,8 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       // 2. Consola Integral del Administrador: métricas, políticas de correo, alta directa de actor, edición y depuración segura
       await adminPage.goto('/');
       await adminPage.locator('#btnOpenAuthModal').click();
-      await adminPage.locator('#loginEmail').fill('admin@livebid.pe');
-      await adminPage.locator('#loginPassword').fill('AdminLiveBid2026!');
+      await adminPage.locator('#loginEmail').fill(ADMIN_CREDS.email);
+      await adminPage.locator('#loginPassword').fill(ADMIN_CREDS.password);
       await adminPage.locator('#loginForm button[type="submit"]').click();
       await expect(adminPage.locator('#btnOpenAdminModal')).toBeVisible({ timeout: 10_000 });
 

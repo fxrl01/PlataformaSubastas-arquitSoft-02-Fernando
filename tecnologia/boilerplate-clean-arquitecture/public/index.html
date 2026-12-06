@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261204-v9">
+  <link rel="stylesheet" href="/styles.css?v=20261205-v10">
 </head>
 
 <body>
@@ -739,26 +739,19 @@
       </form>
     </div>
 
-    <div class="dialog-tabs">
+    <div class="dialog-tabs" id="authTabsBar">
       <button type="button" class="dialog-tab active" data-auth-tab="login">Iniciar Sesión</button>
       <button type="button" class="dialog-tab" data-auth-tab="register">Crear Cuenta</button>
-      <button type="button" class="dialog-tab" data-auth-tab="verify" id="tabBtnVerifyEmail">🔑 Validar Correo</button>
     </div>
 
     <div id="authFeedbackMsg" class="dialog-feedback hidden" role="status" aria-live="polite" style="margin: 12px 24px 0;"></div>
 
     <form id="loginForm" class="dialog-form" method="POST" action="/api/v1/auth/login">
-      <div class="quick-admin-bar localhost-dev-only hidden">
-        <span>🛠️ Solo en localhost:</span>
-        <button type="button" class="btn-pill-quick" id="btnFillAdminCreds">Autocompletar Admin</button>
-      </div>
-
       <div class="form-group">
         <label for="loginEmail">Correo Electrónico</label>
-        <span id="loginEmailHint" class="field-hint">Usa el correo registrado en tu cuenta (ej. admin@livebid.pe para Administración).</span>
-        <input type="email" id="loginEmail" name="email" required placeholder="nombre@correo.com" autocomplete="email"
-          autocorrect="off" autocapitalize="none" spellcheck="false"
-          aria-describedby="loginEmailHint" data-error="loginEmailError" autofocus>
+        <input type="email" id="loginEmail" name="email" required placeholder="nombre@correo.com" autocomplete="username"
+          autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"
+          data-error="loginEmailError" autofocus>
         <div id="loginEmailError" class="error-msg">
           <span role="img" aria-label="Error">❌</span> Ingresa un correo válido (ejemplo: tu@correo.com).
         </div>
@@ -768,7 +761,7 @@
         <label for="loginPassword">Contraseña</label>
         <div class="pwd-input-wrap">
           <input type="password" id="loginPassword" name="password" required placeholder="Ingresa tu contraseña"
-            autocomplete="current-password" data-error="loginPasswordError">
+            autocomplete="current-password" enterkeyhint="done" data-error="loginPasswordError">
           <button type="button" class="btn-pwd-toggle" data-toggle-pwd="loginPassword" aria-pressed="false"
             aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
         </div>
@@ -778,8 +771,7 @@
       </div>
 
       <div class="dialog-footer">
-        <button type="button" class="btn-pill-quick" id="btnGoVerifyFromLogin">¿Ya tienes un código? Validar correo</button>
-        <button type="submit" class="btn-gold-primary">Iniciar Sesión</button>
+        <button type="submit" class="btn-gold-primary" style="width:100%;">Iniciar Sesión</button>
       </div>
     </form>
 
@@ -793,17 +785,16 @@
         <div class="form-group">
           <label for="regName">Nombre Completo o Entidad</label>
           <input type="text" id="regName" name="name" required placeholder="Ej. Elena Vargas" autocomplete="name"
-            data-error="regNameError">
+            enterkeyhint="next" data-error="regNameError">
           <div id="regNameError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Indica tu nombre completo.
           </div>
         </div>
         <div class="form-group">
-          <label for="regEmail">Correo Electrónico Real</label>
-          <span id="regEmailHint" class="field-hint">Enviaremos un código de 6 dígitos para validar tu correo (no se aceptan correos desechables).</span>
-          <input type="email" id="regEmail" name="email" required placeholder="elena@dominio.pe" autocomplete="email"
-            autocorrect="off" autocapitalize="none" spellcheck="false"
-            aria-describedby="regEmailHint" data-error="regEmailError">
+          <label for="regEmail">Correo Electrónico</label>
+          <input type="email" id="regEmail" name="email" required placeholder="elena@dominio.pe" autocomplete="username"
+            autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"
+            data-error="regEmailError">
           <div id="regEmailError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Ingresa un correo electrónico real con dominio válido.
           </div>
@@ -816,7 +807,7 @@
           <span id="regPasswordHint" class="field-hint">Mínimo 8 caracteres.</span>
           <div class="pwd-input-wrap">
             <input type="password" id="regPassword" name="password" required minlength="8" placeholder="Al menos 8 caracteres"
-              autocomplete="new-password" aria-describedby="regPasswordHint" data-error="regPasswordError">
+              autocomplete="new-password" enterkeyhint="next" aria-describedby="regPasswordHint" data-error="regPasswordError">
             <button type="button" class="btn-pwd-toggle" data-toggle-pwd="regPassword" aria-pressed="false"
               aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
           </div>
@@ -826,8 +817,7 @@
         </div>
         <div class="form-group">
           <label for="regRole">¿Qué deseas hacer en LiveBid?</label>
-          <span id="regRoleHint" class="field-hint">El rol de Martillero Oficial lo asigna exclusivamente Administración.</span>
-          <select id="regRole" name="regRole" class="brand-select" aria-describedby="regRoleHint" required>
+          <select id="regRole" name="regRole" class="brand-select" required>
             <option value="POSTOR">Comprador / Postor (Ofertar en subastas)</option>
             <option value="VENDEDOR">Vendedor / Consignante (Publicar bienes)</option>
           </select>
@@ -837,7 +827,7 @@
       <div class="form-row-2">
         <div class="form-group">
           <label for="regDoc">Documento de Identidad</label>
-          <input type="text" id="regDoc" required placeholder="Ej. DNI 45892103" data-error="regDocError">
+          <input type="text" id="regDoc" required placeholder="Ej. DNI 45892103" enterkeyhint="next" data-error="regDocError">
           <div id="regDocError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Indica tu documento oficial.
           </div>
@@ -845,7 +835,7 @@
         <div class="form-group">
           <label for="regPhone">Teléfono Celular</label>
           <input type="tel" id="regPhone" required placeholder="+51 999 888 777" autocomplete="tel"
-            data-error="regPhoneError">
+            enterkeyhint="done" data-error="regPhoneError">
           <div id="regPhoneError" class="error-msg">
             <span role="img" aria-label="Error">❌</span> Indica un teléfono de contacto.
           </div>
@@ -858,43 +848,41 @@
       </div>
 
       <div class="dialog-footer">
-        <button type="submit" class="btn-gold-primary">Crear mi Cuenta y Recibir Código</button>
+        <button type="submit" class="btn-gold-primary" style="width:100%;">Crear Cuenta</button>
       </div>
     </form>
 
-    <form id="verifyEmailForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/verify-email">
-      <div class="seller-guide-banner">
-        <strong>📬 Confirma tu correo electrónico para activar tu acceso</strong>
-        <span id="verifyFlowHintText">Ingresa el código numérico de 6 dígitos enviado a tu buzón. Los compradores verificados acceden de inmediato.</span>
+    <form id="verifyEmailForm" class="dialog-form verify-step-card hidden" method="POST" action="/api/v1/auth/verify-email">
+      <input type="hidden" id="verifyEmailAddress" name="email" value="">
+
+      <div class="verify-step-intro">
+        <span class="verify-mail-badge" aria-hidden="true">✉️</span>
+        <p class="verify-step-lead">
+          Enviamos un código de verificación de 6 dígitos a <strong id="verifyTargetEmailLabel">tu correo</strong>.
+        </p>
       </div>
 
       <div id="verifyAssistedCodeBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
-        <div>
-          <strong>🧪 Modo Asistido (Servidor sin SMTP externo configurado)</strong>
-          <span>Código temporal de verificación generado: <code id="verifyAssistedCodeValue">------</code></span>
-        </div>
-        <button type="button" class="btn-pill-quick" id="btnUseAssistedCode">Usar código</button>
+        <span>Código de prueba local (sin SMTP real): <code id="verifyAssistedCodeValue">------</code></span>
+        <button type="button" class="btn-pill-quick" id="btnUseAssistedCode">Autocompletar</button>
       </div>
 
-      <div class="form-group">
-        <label for="verifyEmailAddress">Correo Electrónico Registrado</label>
-        <input type="email" id="verifyEmailAddress" name="email" required placeholder="nombre@dominio.com"
-          autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
-      </div>
-
-      <div class="form-group">
-        <label for="verifyOtpInput">Código de verificación (6 dígitos)</label>
+      <div class="form-group verify-otp-group">
+        <label for="verifyOtpInput">Código de 6 dígitos</label>
         <p id="verifyOtpFormatHint" class="field-hint">
-          Escribe los 6 dígitos recibidos en tu correo (válido por 15 minutos).
+          Revisa tu bandeja principal o Spam e ingresa el código para entrar.
         </p>
         <input type="text" id="verifyOtpInput" name="codigo" class="otp-single-input"
-          inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6"
-          placeholder="000000" aria-describedby="verifyOtpFormatHint" required>
+          inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done"
+          pattern="\d{6}" maxlength="6" placeholder="000000" aria-describedby="verifyOtpFormatHint" required>
       </div>
 
-      <div class="dialog-footer">
-        <button type="button" class="btn-pill-quick" id="btnResendOtp">🔄 Reenviar nuevo código</button>
-        <button type="submit" class="btn-gold-primary" id="btnSubmitVerifyOtp">✅ Validar Correo y Acceder</button>
+      <button type="submit" class="btn-gold-primary" id="btnSubmitVerifyOtp" style="width:100%;">Confirmar y Entrar</button>
+
+      <div class="verify-secondary-links">
+        <button type="button" class="btn-text-subtle" id="btnResendOtp">Reenviar código</button>
+        <span aria-hidden="true">•</span>
+        <button type="button" class="btn-text-subtle" id="btnBackToRegister">Cambiar correo</button>
       </div>
     </form>
   </dialog>
@@ -1526,7 +1514,7 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=20261204-v9"></script>
+  <script src="/app.js?v=20261205-v10"></script>
 </body>
 
 </html>

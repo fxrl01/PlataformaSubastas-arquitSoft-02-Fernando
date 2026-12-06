@@ -3476,13 +3476,84 @@ table.admin-users-table tbody th {
 
 .otp-single-input {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: 0.38em;
+  font-size: clamp(1.2rem, 4vw, 1.5rem);
+  font-weight: 800;
+  letter-spacing: clamp(0.18em, 3vw, 0.38em);
   text-align: center;
+  inline-size: 100%;
+  max-inline-size: 280px;
   min-height: 52px;
-  padding: 0.6rem 0.9rem;
+  padding: 0.65rem 0.9rem;
+  margin-inline: auto;
+  display: block;
   box-sizing: border-box;
+}
+
+.verify-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: center;
+}
+
+.verify-step-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.verify-mail-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+}
+
+.verify-step-lead {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  max-inline-size: 38ch;
+  margin: 0 auto;
+}
+
+.verify-step-lead strong {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.verify-otp-group {
+  align-items: center;
+}
+
+.verify-secondary-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.btn-text-subtle {
+  background: transparent;
+  border: 0;
+  color: var(--accent-gold);
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-text-subtle:hover {
+  opacity: 0.85;
 }
 
 .assisted-otp-banner {
