@@ -112,12 +112,38 @@ func (h *AuctionHandler) UpdateEncargado(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, toAuctionView(subasta))
 }
 
+type updateDetallesLoteRequest struct {
+	Titulo                 string            `json:"titulo,omitempty"`
+	Descripcion            *string           `json:"descripcion,omitempty"`
+	PrecioBase             *float64          `json:"precio_base,omitempty"`
+	Categoria              string            `json:"categoria,omitempty"`
+	Ubicacion              string            `json:"ubicacion,omitempty"`
+	PrecioReserva          float64           `json:"precio_reserva,omitempty"`
+	ImagenesURLs           []string          `json:"imagenes_urls,omitempty"`
+	CertificadoPeritajeURL string            `json:"certificado_peritaje_url,omitempty"`
+	InspeccionadoPor       string            `json:"inspeccionado_por,omitempty"`
+	Especificaciones       map[string]string `json:"especificaciones,omitempty"`
+}
+
 func (h *AuctionHandler) UpdateDetallesLote(w http.ResponseWriter, r *http.Request) {
-	var request domain.DetallesLote
+	var request updateDetallesLoteRequest
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	subasta, err := h.catalog.ActualizarDetallesLote(r.Context(), r.PathValue("id"), request)
+	subasta, err := h.catalog.ActualizarFichaLote(r.Context(), r.PathValue("id"), services.ActualizarFichaLoteCmd{
+		Titulo:      request.Titulo,
+		Descripcion: request.Descripcion,
+		PrecioBase:  request.PrecioBase,
+		Detalles: domain.DetallesLote{
+			Categoria:              request.Categoria,
+			Ubicacion:              request.Ubicacion,
+			PrecioReserva:          request.PrecioReserva,
+			ImagenesURLs:           request.ImagenesURLs,
+			CertificadoPeritajeURL: request.CertificadoPeritajeURL,
+			InspeccionadoPor:       request.InspeccionadoPor,
+			Especificaciones:       request.Especificaciones,
+		},
+	})
 	if err != nil {
 		if errors.Is(err, domain.ErrSubastaNoEncontrada) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "auction not found"})

@@ -1192,6 +1192,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const specsGrid = document.getElementById('lotSpecsGrid');
     if (specsGrid) {
+      const extraSpecs = det.especificaciones || {};
+      const extraCar = extraSpecs.caracteristica
+        ? `<div class="spec-box"><span class="spec-label">CARACTERÍSTICA</span><span class="spec-value">${escaparHTML(extraSpecs.caracteristica)}</span></div>`
+        : '';
+      const extraDoc = extraSpecs.documentacion
+        ? `<div class="spec-box"><span class="spec-label">DOCUMENTACIÓN</span><span class="spec-value">${escaparHTML(extraSpecs.documentacion)}</span></div>`
+        : '';
       specsGrid.innerHTML = `
         <div class="spec-box">
           <span class="spec-label">PRECIO DE APERTURA</span>
@@ -1209,6 +1216,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           <span class="spec-label">VERIFICACIÓN</span>
           <span class="spec-value">${escaparHTML(det.inspeccionado_por || 'Especialista LiveBid')}</span>
         </div>
+        ${extraCar}
+        ${extraDoc}
       `;
     }
 
@@ -1219,11 +1228,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('encargadoContacto').textContent = enc.contacto ? `📧 ${enc.contacto}` : '';
     document.getElementById('encargadoExperiencia').textContent = enc.experiencia || '';
 
-    document.getElementById('detCategoria').value = det.categoria || 'VEHICULOS_COLECCION';
+    const editIdLbl = document.getElementById('lotEditCurrentIdLabel');
+    if (editIdLbl) editIdLbl.textContent = `#${data.id}`;
+    const detTituloEl = document.getElementById('detTitulo');
+    if (detTituloEl) detTituloEl.value = data.titulo || '';
+    const detDescEl = document.getElementById('detDescripcion');
+    if (detDescEl) detDescEl.value = data.descripcion || '';
+    const detPrecioEl = document.getElementById('detPrecioBase');
+    if (detPrecioEl) {
+      detPrecioEl.value = state.precioBase;
+      const tienePujas = Boolean(data.postor_lider_id && data.postor_lider_id !== 'NINGUNO');
+      detPrecioEl.readOnly = tienePujas;
+      detPrecioEl.title = tienePujas
+        ? 'El precio base no se modifica una vez que ya existen ofertas registradas.'
+        : 'Precio inicial de salida del bien.';
+    }
+
+    const catSelect = document.getElementById('detCategoria');
+    if (catSelect) {
+      const catVal = det.categoria || 'VEHICULOS_COLECCION';
+      if (![...catSelect.options].some((o) => o.value === catVal)) {
+        const dynOpt = document.createElement('option');
+        dynOpt.value = catVal;
+        dynOpt.textContent = formatearCategoriaHumana(catVal);
+        catSelect.appendChild(dynOpt);
+      }
+      catSelect.value = catVal;
+    }
     document.getElementById('detUbicacion').value = det.ubicacion || 'San Isidro, Lima';
     document.getElementById('detReserva').value = det.precio_reserva || state.precioBase;
     document.getElementById('detInspector').value = det.inspeccionado_por || 'Ing. Roberto Salazar';
     document.getElementById('detCertUrl').value = det.certificado_peritaje_url || '';
+    if (document.getElementById('detSpecMotor')) {
+      document.getElementById('detSpecMotor').value = det.especificaciones?.caracteristica || '';
+    }
+    if (document.getElementById('detSpecKm')) {
+      document.getElementById('detSpecKm').value = det.especificaciones?.documentacion || '';
+    }
 
     document.getElementById('encNombre').value = enc.nombre || 'Dr. Carlos Mendoza Ríos';
     document.getElementById('encMartilleroId').value = enc.martillero_id || 'MART-01';
@@ -2110,6 +2151,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('btnOpenLotModal')?.addEventListener('click', () => abrirModalLote('detalles'));
   document.getElementById('btnQuickUploadImage')?.addEventListener('click', () => abrirModalLote('detalles'));
+  document.getElementById('btnSwitchToNewLotFromEdit')?.addEventListener('click', () => abrirModalLote('nueva'));
   document.getElementById('btnEditEncargadoQuick')?.addEventListener('click', () => abrirModalLote('encargado'));
   document.querySelectorAll('[data-lot-tab]').forEach((btn) => {
     btn.addEventListener('click', () => abrirModalLote(btn.getAttribute('data-lot-tab')));
@@ -2223,21 +2265,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (specMotor) specs.caracteristica = specMotor;
     if (specKm) specs.documentacion = specKm;
 
+    const payloadFicha = {
+      titulo: document.getElementById('detTitulo')?.value.trim() || state.subastaActual?.titulo || '',
+      descripcion: document.getElementById('detDescripcion')?.value.trim() ?? '',
+      categoria: document.getElementById('detCategoria').value.trim(),
+      ubicacion: document.getElementById('detUbicacion').value.trim(),
+      precio_reserva: Number(document.getElementById('detReserva').value) || state.precioBase,
+      inspeccionado_por: document.getElementById('detInspector').value.trim(),
+      certificado_peritaje_url: document.getElementById('detCertUrl').value.trim(),
+      imagenes_urls: imagenes,
+      especificaciones: specs
+    };
+    const detPrecioEl = document.getElementById('detPrecioBase');
+    if (detPrecioEl && !detPrecioEl.readOnly && Number(detPrecioEl.value) > 0) {
+      payloadFicha.precio_base = Number(detPrecioEl.value);
+    }
+
     const res = await fetch(`/api/v1/subastas/${state.subastaId}/detalles-lote`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${state.authToken}`
       },
-      body: JSON.stringify({
-        categoria: document.getElementById('detCategoria').value.trim(),
-        ubicacion: document.getElementById('detUbicacion').value.trim(),
-        precio_reserva: Number(document.getElementById('detReserva').value) || state.precioBase,
-        inspeccionado_por: document.getElementById('detInspector').value.trim(),
-        certificado_peritaje_url: document.getElementById('detCertUrl').value.trim(),
-        imagenes_urls: imagenes,
-        especificaciones: specs
-      })
+      body: JSON.stringify(payloadFicha)
     });
     if (res.ok) {
       document.getElementById('lotImageUrlInput').value = '';

@@ -128,6 +128,26 @@ func (s *Subasta) ActualizarDetallesLote(det DetallesLote) error {
 	return nil
 }
 
+// ActualizarCabeceraLote permite corregir el título, la descripción y (si aún no existen ofertas) el precio base.
+func (s *Subasta) ActualizarCabeceraLote(titulo string, descripcion *string, precioBase *float64) error {
+	if trimmed := strings.TrimSpace(titulo); trimmed != "" {
+		s.Titulo = trimmed
+	}
+	if descripcion != nil {
+		s.Descripcion = strings.TrimSpace(*descripcion)
+	}
+	if precioBase != nil && *precioBase > 0 {
+		if *precioBase != s.PrecioBase && (s.PostorLiderID != "" || len(s.Pujas) > 0) {
+			return ErrSubastaInvalida
+		}
+		if s.PostorLiderID == "" && len(s.Pujas) == 0 {
+			s.PrecioBase = *precioBase
+			s.PrecioActual = *precioBase
+		}
+	}
+	return nil
+}
+
 // Activar cambia el estado de la subasta a ACTIVA si está en PENDIENTE.
 func (s *Subasta) Activar() error {
 	if s.Estado != SubastaPendiente {

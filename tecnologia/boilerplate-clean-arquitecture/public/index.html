@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261205-v10">
+  <link rel="stylesheet" href="/styles.css?v=20261208-v11">
 </head>
 
 <body>
@@ -908,6 +908,28 @@
     </div>
 
     <form id="lotDetailsForm" class="dialog-form">
+      <div class="seller-guide-banner" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span>✏️ Estás editando el bien actual en sala (<strong id="lotEditCurrentIdLabel">#SUB-2026-001</strong>).</span>
+        <button type="button" class="btn-pill-quick" id="btnSwitchToNewLotFromEdit">＋ Crear otro bien aparte</button>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="detTitulo">Nombre / Título Principal del Bien</label>
+          <input type="text" id="detTitulo" name="titulo" required placeholder="Ej. Reloj Rolex Submariner • Oro 18k">
+        </div>
+        <div class="form-group">
+          <label for="detPrecioBase">Precio Base de Salida (S/.)</label>
+          <input type="number" id="detPrecioBase" name="precio_base" required min="100" step="100" value="45000">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="detDescripcion">Descripción y Detalles del Bien</label>
+        <textarea id="detDescripcion" name="descripcion" rows="2" required
+          placeholder="Describe materiales, marca, modelo, año, procedencia y estado de conservación..."></textarea>
+      </div>
+
       <div class="image-upload-zone">
         <div class="image-preview-box">
           <img id="lotUploadPreviewImg" src="" alt="Vista previa principal" class="hidden" />
@@ -931,11 +953,18 @@
       <div class="form-row-2">
         <div class="form-group">
           <label for="detCategoria">Categoría del Bien</label>
-          <input type="text" id="detCategoria" required value="VEHICULOS_COLECCION">
+          <select id="detCategoria" name="categoria" class="brand-select" required>
+            <option value="VEHICULOS_COLECCION">Vehículos y Autos Especiales</option>
+            <option value="RELOJERIA_Y_JOYAS">Alta Relojería y Joyería</option>
+            <option value="ARTE_Y_ANTIGUEDADES">Arte, Pintura y Antigüedades</option>
+            <option value="INMUEBLES_PREMIUM">Inmuebles y Propiedades</option>
+            <option value="TECNOLOGIA_Y_EQUIPOS">Tecnología y Equipos</option>
+            <option value="OBJETOS_DE_VALOR">Objetos de Valor y Colección</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="detUbicacion">Lugar de Exhibición</label>
-          <input type="text" id="detUbicacion" required placeholder="Ej. San Isidro, Lima">
+          <input type="text" id="detUbicacion" name="ubicacion" required placeholder="Ej. San Isidro, Lima">
         </div>
       </div>
 
@@ -1514,7 +1543,7 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=20261205-v10"></script>
+  <script src="/app.js?v=20261208-v11"></script>
 </body>
 
 </html>

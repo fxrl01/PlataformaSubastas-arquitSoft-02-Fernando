@@ -220,4 +220,24 @@ func TestValidateEmailAddressAndGovernanceDefaults(t *testing.T) {
 	if _, err := domain.ValidateEmailAddress("temporal@yopmail.com"); err != domain.ErrDisposableEmail {
 		t.Fatalf("expected ErrDisposableEmail for yopmail.com, got %v", err)
 	}
+
+	// Verificar ActualizarCabeceraLote antes y después de recibir pujas
+	now := time.Now()
+	lot := domain.NuevaSubasta("s-edit", "Toyota Hilux", "Original", 45000, now, now.Add(time.Hour))
+	newDesc := "Reloj suizo de oro 18k"
+	newBase := 38000.0
+	if err := lot.ActualizarCabeceraLote("Rolex Submariner", &newDesc, &newBase); err != nil {
+		t.Fatalf("expected header update before bids to succeed, got %v", err)
+	}
+	if lot.Titulo != "Rolex Submariner" || lot.Descripcion != newDesc || lot.PrecioBase != 38000 || lot.PrecioActual != 38000 {
+		t.Fatalf("unexpected updated lot header: %+v", lot)
+	}
+	_ = lot.Activar()
+	if _, _, err := lot.ValidarYRegistrarPuja("p1", "u1", 40000, now.Add(time.Minute)); err != nil {
+		t.Fatalf("unexpected bid error: %v", err)
+	}
+	changedBase := 25000.0
+	if err := lot.ActualizarCabeceraLote("Otro", nil, &changedBase); err != domain.ErrSubastaInvalida {
+		t.Fatalf("expected ErrSubastaInvalida changing base price after bids, got %v", err)
+	}
 }

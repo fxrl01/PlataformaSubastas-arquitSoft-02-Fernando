@@ -192,14 +192,34 @@ func (h *AgentAIHandler) AssistantChat(w http.ResponseWriter, r *http.Request) {
 	if h.auctions != nil {
 		if list, err := h.auctions.Listar(r.Context()); err == nil {
 			aucCtx.TotalCatalog = len(list)
+			limit := len(list)
+			if limit > 10 {
+				limit = 10
+			}
+			aucCtx.CatalogItems = make([]ai.AssistantCatalogItem, 0, limit)
+			for i := 0; i < limit; i++ {
+				it := list[i]
+				aucCtx.CatalogItems = append(aucCtx.CatalogItems, ai.AssistantCatalogItem{
+					ID:           it.ID,
+					Title:        it.Titulo,
+					Category:     it.DetallesLote.Categoria,
+					Status:       string(it.Estado),
+					CurrentPrice: it.PrecioActual,
+				})
+			}
 		}
 		if req.AuctionID != "" {
 			if sub, err := h.auctions.ObtenerPorID(r.Context(), req.AuctionID); err == nil && sub != nil {
 				aucCtx.ID = sub.ID
 				aucCtx.Title = sub.Titulo
+				aucCtx.Description = sub.Descripcion
 				aucCtx.Category = sub.DetallesLote.Categoria
+				aucCtx.Location = sub.DetallesLote.Ubicacion
+				aucCtx.Inspector = sub.DetallesLote.InspeccionadoPor
+				aucCtx.AuctioneerName = sub.Encargado.Nombre
 				aucCtx.Status = string(sub.Estado)
 				aucCtx.BasePrice = sub.PrecioBase
+				aucCtx.ReservePrice = sub.DetallesLote.PrecioReserva
 				aucCtx.CurrentPrice = sub.PrecioActual
 				aucCtx.NextMinimumBid = sub.PrecioActual + sub.CalcularIncrementoMinimo()
 				aucCtx.RequiredDeposit = domain.RequiredGuarantee(sub.PrecioBase)

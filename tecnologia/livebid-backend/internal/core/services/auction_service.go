@@ -135,22 +135,40 @@ func (s *AuctionCatalogService) ActualizarEncargado(ctx context.Context, id stri
 	return subasta, nil
 }
 
+// ActualizarFichaLoteCmd agrupa cambios opcionales de cabecera junto con la ficha técnica y multimedia del bien.
+type ActualizarFichaLoteCmd struct {
+	Titulo      string
+	Descripcion *string
+	PrecioBase  *float64
+	Detalles    domain.DetallesLote
+}
+
 // ActualizarDetallesLote sube o actualiza la ficha técnica, pericial y multimedia del bien subastado.
 func (s *AuctionCatalogService) ActualizarDetallesLote(ctx context.Context, id string, detalles domain.DetallesLote) (*domain.Subasta, error) {
+	return s.ActualizarFichaLote(ctx, id, ActualizarFichaLoteCmd{Detalles: detalles})
+}
+
+// ActualizarFichaLote actualiza título, descripción, precio base (si no hay pujas) y detalles multimedia del lote.
+func (s *AuctionCatalogService) ActualizarFichaLote(ctx context.Context, id string, cmd ActualizarFichaLoteCmd) (*domain.Subasta, error) {
 	subasta, err := s.Obtener(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := subasta.ActualizarDetallesLote(detalles); err != nil {
+	if err := subasta.ActualizarCabeceraLote(cmd.Titulo, cmd.Descripcion, cmd.PrecioBase); err != nil {
+		return nil, err
+	}
+	if err := subasta.ActualizarDetallesLote(cmd.Detalles); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Guardar(ctx, subasta); err != nil {
 		return nil, err
 	}
 	s.appendAudit(ctx, subasta.ID, "DETALLES_LOTE_ACTUALIZADOS", map[string]any{
-		"categoria":      detalles.Categoria,
-		"ubicacion":      detalles.Ubicacion,
-		"total_imagenes": len(detalles.ImagenesURLs),
+		"titulo":         subasta.Titulo,
+		"precio_base":    subasta.PrecioBase,
+		"categoria":      cmd.Detalles.Categoria,
+		"ubicacion":      cmd.Detalles.Ubicacion,
+		"total_imagenes": len(cmd.Detalles.ImagenesURLs),
 	})
 	return subasta, nil
 }

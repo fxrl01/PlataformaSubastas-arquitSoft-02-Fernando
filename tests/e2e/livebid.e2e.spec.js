@@ -68,6 +68,19 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
     const aiBody = await aiAssistantRes.json();
     expect(aiBody.respuesta).toContain('Vendedor');
 
+    // Verificar Guardrail del Asistente IA ante consultas fuera de contexto
+    const offTopicRes = await request.post('/api/v1/ia/asistente', {
+      data: {
+        mensaje: 'Dame una receta de ceviche peruano paso a paso',
+        subasta_id: 'SUB-2026-001',
+        rol_usuario: 'POSTOR'
+      }
+    });
+    expect(offTopicRes.ok()).toBeTruthy();
+    const offTopicBody = await offTopicRes.json();
+    expect(offTopicBody.fuera_de_contexto).toBe(true);
+    expect(offTopicBody.respuesta).toContain('fuera del contexto de LiveBid');
+
     const storefrontRes = await request.get('/api/v1/vendedores/usr_admin_root/vitrina');
     expect(storefrontRes.ok()).toBeTruthy();
     const storefrontText = await storefrontRes.text();
@@ -322,6 +335,16 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
       await expect(adminPage.locator('#lotTitle')).toHaveText(lotTitle);
       await expect(adminPage.locator('#auctionPhaseTag')).toContainText('ESTRADO ABIERTO • PUJAS EN VIVO');
       await expect(adminPage.locator('#lotInspectorBadge')).toContainText('Verificado por');
+
+      // 5. Editar título, descripción y categoría desde "1. Fotos y Ficha Actual" y comprobar que #lotTitle se actualiza al instante
+      const renamedTitle = `Patek Philippe Nautilus Oro Rosa ${suffix}`;
+      await adminPage.locator('#btnOpenLotModal').click();
+      await adminPage.locator('#detTitulo').fill(renamedTitle);
+      await adminPage.locator('#detDescripcion').fill('Edición especial con certificado suizo y estuche de caoba.');
+      await adminPage.locator('#detCategoria').selectOption('RELOJERIA_Y_JOYAS');
+      await adminPage.locator('#lotDetailsForm button[type="submit"]').click();
+      await expect(adminPage.locator('#lotTitle')).toHaveText(renamedTitle, { timeout: 10_000 });
+      await expect(adminPage.locator('#lotDescription')).toContainText('certificado suizo');
     } finally {
       await adminCtx.close();
       await sellerCtx.close();

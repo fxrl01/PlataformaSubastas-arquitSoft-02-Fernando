@@ -120,6 +120,8 @@ func (r *PostgresAuctionRepository) Guardar(ctx context.Context, subasta *domain
 			martillero_id = EXCLUDED.martillero_id,
 			titulo = EXCLUDED.titulo,
 			descripcion = EXCLUDED.descripcion,
+			precio_base = EXCLUDED.precio_base,
+			incremento_minimo = EXCLUDED.incremento_minimo,
 			precio_actual = EXCLUDED.precio_actual,
 			postor_lider_id = EXCLUDED.postor_lider_id,
 			estado = EXCLUDED.estado,
