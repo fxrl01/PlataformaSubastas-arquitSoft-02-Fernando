@@ -83,7 +83,7 @@ jobs:
           host: ${{ secrets.AZURE_VM_HOST }}
           username: ${{ secrets.AZURE_VM_USER }}
           key: ${{ secrets.AZURE_SSH_KEY }}
-          envs: OPT_ADMIN_EMAIL,OPT_ADMIN_PASS,OPT_SMTP_HOST,OPT_SMTP_PORT,OPT_SMTP_USER,OPT_SMTP_PASS,OPT_SMTP_FROM
+          envs: OPT_ADMIN_EMAIL,OPT_ADMIN_PASS,OPT_GEMINI_KEY,OPT_SMTP_HOST,OPT_SMTP_PORT,OPT_SMTP_USER,OPT_SMTP_PASS,OPT_SMTP_FROM
           script: |
             set -e
             cd "${{ secrets.AZURE_DEPLOY_PATH || '/home/azureuser/PlataformaSubastas-arquitSoft-02-Fernando' }}"
@@ -101,6 +101,7 @@ jobs:
             }
             upsert_env "ADMIN_BOOTSTRAP_EMAIL" "$OPT_ADMIN_EMAIL"
             upsert_env "ADMIN_BOOTSTRAP_PASSWORD" "$OPT_ADMIN_PASS"
+            upsert_env "GEMINI_API_KEY" "$OPT_GEMINI_KEY"
             upsert_env "SMTP_HOST" "$OPT_SMTP_HOST"
             upsert_env "SMTP_PORT" "$OPT_SMTP_PORT"
             upsert_env "SMTP_USER" "$OPT_SMTP_USER"
@@ -112,6 +113,7 @@ jobs:
         env:
           OPT_ADMIN_EMAIL: ${{ secrets.ADMIN_BOOTSTRAP_EMAIL }}
           OPT_ADMIN_PASS: ${{ secrets.ADMIN_BOOTSTRAP_PASSWORD }}
+          OPT_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPT_SMTP_HOST: ${{ secrets.SMTP_HOST }}
           OPT_SMTP_PORT: ${{ secrets.SMTP_PORT }}
           OPT_SMTP_USER: ${{ secrets.SMTP_USER }}

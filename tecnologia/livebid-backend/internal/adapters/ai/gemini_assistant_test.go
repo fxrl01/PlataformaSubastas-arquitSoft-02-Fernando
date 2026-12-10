@@ -93,4 +93,30 @@ func TestGeminiAssistantLocalContextualModesAndRemoteAPI(t *testing.T) {
 			t.Fatalf("expected out-of-context guardrail correction for %q, got %+v", off, blocked)
 		}
 	}
+
+	// Verificar búsqueda conversacional por categoría y presupuesto ("Hola, busco una joya de 20000")
+	onlyVehicleCtx := AssistantAuctionContext{
+		ID:           "SUB-2026-001",
+		Title:        "Vehículo Toyota Hilux 2022 4x4",
+		Category:     "VEHICULOS_COLECCION",
+		Status:       "ACTIVA",
+		BasePrice:    45000,
+		CurrentPrice: 45000,
+		TotalCatalog: 1,
+		CatalogItems: []AssistantCatalogItem{
+			{ID: "SUB-2026-001", Title: "Vehículo Toyota Hilux 2022 4x4", Category: "VEHICULOS_COLECCION", Status: "ACTIVA", CurrentPrice: 45000},
+		},
+	}
+	jewelSearch, err := local.Answer(context.Background(), AssistantQuery{
+		Message:        "Hola, busco una joya de 20000",
+		UserName:       "Administrador General LiveBid",
+		UserRole:       "ADMIN",
+		AuctionContext: onlyVehicleCtx,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error on catalog search: %v", err)
+	}
+	if !strings.Contains(jewelSearch.Reply, "Relojería y Joyería") || !strings.Contains(jewelSearch.Reply, "20000") || strings.Contains(jewelSearch.Reply, "Hola, Administrador General") {
+		t.Fatalf("expected smart catalog/budget reply without robotic Admin greeting, got:\n%s", jewelSearch.Reply)
+	}
 }

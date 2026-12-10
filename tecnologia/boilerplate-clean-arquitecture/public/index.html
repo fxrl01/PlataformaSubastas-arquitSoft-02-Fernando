@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261208-v11">
+  <link rel="stylesheet" href="/styles.css?v=20261209-v12">
 </head>
 
 <body>
@@ -58,17 +58,20 @@
         <div class="module-nav-actions">
           <button type="button" class="btn-nav-module btn-publish-cta" id="btnPublishItemNav"
             title="Publicar un bien u objeto de valor en subasta">
-            <span aria-hidden="true">＋</span> <span class="nav-btn-text">Publicar Bien</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="nav-btn-text">Publicar Bien</span>
           </button>
 
           <button type="button" class="btn-nav-module hidden" id="btnOpenLotModal"
             title="Gestionar fotografías, ficha y martillero del bien">
-            <span aria-hidden="true">📷</span> <span class="nav-btn-text">Gestionar Lote</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+            <span class="nav-btn-text">Gestionar Lote</span>
           </button>
 
           <button type="button" class="btn-nav-module admin-only-btn hidden" id="btnOpenAdminModal"
             title="Designar roles, verificar cuentas KYC y aprobar bienes consignados">
-            <span aria-hidden="true">🛡️</span> <span class="nav-btn-text" id="adminBtnNavText">Administración</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span class="nav-btn-text" id="adminBtnNavText">Administración</span>
             <span class="notif-count-dot hidden" id="adminPendingBadge">0</span>
             <span id="adminRoleIndicator" class="sr-only">ADMIN</span>
           </button>
@@ -77,14 +80,14 @@
           <button type="button" class="btn-nav-module btn-notif-bell" id="btnNotificationsBell"
             popovertarget="notificationsPopover" aria-label="Alertas y notificaciones"
             title="Ver tus alertas de cierre y ofertas superadas">
-            <span aria-hidden="true">🔔</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
             <span class="nav-btn-text">Alertas</span>
             <span class="notif-count-dot hidden" id="notifUnreadBadge">0</span>
           </button>
 
           <div id="notificationsPopover" popover="auto" class="notifications-panel anchored-overlay">
             <div class="notif-panel-header">
-              <strong>🔔 Tus Notificaciones</strong>
+              <strong>Notificaciones</strong>
               <button type="button" class="btn-link-gold" id="btnClearNotifs">Marcar leídas</button>
             </div>
             <div class="notif-items-list" id="notificationsList">
@@ -95,15 +98,20 @@
           <!-- Botón de cambio rápido Modo Claro / Modo Oscuro -->
           <button type="button" class="btn-nav-module btn-theme-toggle" id="btnThemeToggle"
             aria-label="Cambiar entre modo claro y modo oscuro" title="Cambiar Modo Claro / Oscuro">
-            <span class="theme-icon-sun" aria-hidden="true">☀️</span>
-            <span class="theme-icon-moon" aria-hidden="true">🌙</span>
+            <span class="theme-icon-sun" aria-hidden="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.93 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            </span>
+            <span class="theme-icon-moon" aria-hidden="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </span>
             <span id="themeToggleLabel" class="nav-btn-text">Tema</span>
           </button>
 
           <button type="button" class="btn-nav-module btn-ai-trigger" id="btnOpenAiDrawer"
-            aria-expanded="false" aria-controls="aiAssistantDrawer" aria-label="Abrir Asistente IA"
-            title="Abrir Asistente Inteligente Gemini">
-            <span aria-hidden="true">✨</span> <span class="nav-btn-text">Asistente IA</span>
+            aria-expanded="false" aria-controls="aiAssistantDrawer" aria-label="Abrir Asistente LiveBid"
+            title="Abrir Asistente Inteligente LiveBid">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            <span class="nav-btn-text">Asistente</span>
           </button>
 
           <button type="button" class="btn-nav-module highlight-auth" id="btnOpenAuthModal">
@@ -133,24 +141,34 @@
     <!-- BARRA DE NAVEGACIÓN DE SECCIONES DE LA APP (5 VISTAS DEDICADAS: SUPERIOR EN PC, INFERIOR EN MÓVIL) -->
     <nav class="section-navbar" aria-label="Secciones de la plataforma">
       <button type="button" class="section-nav-link" data-nav-view="cronograma" aria-current="page">
-        <span class="nav-tab-icon" aria-hidden="true">🗓️</span>
+        <span class="nav-tab-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </span>
         <span class="nav-tab-label"><span class="hide-on-mobile">Cronograma de </span>Subastas</span>
       </button>
       <button type="button" class="section-nav-link" data-nav-view="sala">
-        <span class="nav-tab-icon" aria-hidden="true">🔨</span>
+        <span class="nav-tab-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+        </span>
         <span class="nav-tab-label">En Vivo</span>
       </button>
       <button type="button" class="section-nav-link" data-nav-view="catalogo">
-        <span class="nav-tab-icon" aria-hidden="true">🏛️</span>
+        <span class="nav-tab-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        </span>
         <span class="nav-tab-label">Catálogo</span>
         <span class="nav-count-badge" id="catalogCountBadge">0</span>
       </button>
       <button type="button" class="section-nav-link" data-nav-view="social">
-        <span class="nav-tab-icon" aria-hidden="true">🌐</span>
+        <span class="nav-tab-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </span>
         <span class="nav-tab-label">Social</span>
       </button>
       <button type="button" class="section-nav-link" data-nav-view="perfil">
-        <span class="nav-tab-icon" aria-hidden="true">👤</span>
+        <span class="nav-tab-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </span>
         <span class="nav-tab-label">Mi Perfil</span>
       </button>
     </nav>
@@ -181,12 +199,12 @@
             <label for="scheduleStatusSelect" class="sr-only">Filtrar por estado</label>
             <select id="scheduleStatusSelect" name="scheduleStatus" class="brand-select">
               <option value="TODOS">Todos los horarios</option>
-              <option value="EN_VIVO">🟢 En vivo ahora</option>
-              <option value="CERRADAS">🏁 Finalizadas</option>
+              <option value="EN_VIVO">En vivo ahora</option>
+              <option value="CERRADAS">Finalizadas</option>
             </select>
 
             <button type="button" class="btn-primary-action" id="btnGoLiveFromHero">
-              🔨 Ir a la Sala en Vivo Actual
+              Ir a la Sala en Vivo Actual
             </button>
           </div>
         </div>
@@ -208,7 +226,7 @@
       <section class="card item-card" aria-labelledby="lotTitle">
         <div class="card-header">
           <span class="category-pill" id="lotCategoryBadge">LOTES DESTACADOS</span>
-          <span class="verified-badge" id="lotInspectorBadge">★ BIEN VERIFICADO</span>
+          <span class="verified-badge" id="lotInspectorBadge">BIEN VERIFICADO</span>
         </div>
 
         <div class="item-showcase-box" id="lotShowcaseBox">
@@ -218,11 +236,13 @@
             <img id="mainLotImage" class="lot-reference-img hidden" alt="Fotografía del bien subastado" />
 
             <div class="asset-icon-stage" id="defaultLotIconStage" aria-hidden="true">
-              <div class="car-silhouette" id="defaultLotEmoji">💎</div>
+              <div class="car-silhouette" id="defaultLotEmoji">
+                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>
+              </div>
             </div>
 
             <button type="button" class="btn-upload-overlay hidden" id="btnQuickUploadImage">
-              📷 Cambiar Fotografía
+              Cambiar Fotografía
             </button>
 
             <div class="live-reactions-stage" id="liveReactionStage" aria-hidden="true"></div>
@@ -245,7 +265,7 @@
 
           <div class="encargado-box" id="encargadoBox">
             <div class="encargado-header">
-              <span class="encargado-badge">⚖️ DIRECTOR DE LA SUBASTA</span>
+              <span class="encargado-badge">DIRECTOR DE LA SUBASTA</span>
               <button type="button" class="btn-link-gold hidden" id="btnEditEncargadoQuick">Editar</button>
             </div>
             <div class="encargado-body">
@@ -254,7 +274,7 @@
                 <span id="encargadoCargo">Martillero Público Oficial</span> •
                 <strong id="encargadoLicencia">Lic. REG-SUNARP-2026-0412</strong>
               </div>
-              <div class="encargado-contact" id="encargadoContacto">📧 cmendoza@livebid.pe</div>
+              <div class="encargado-contact" id="encargadoContacto">cmendoza@livebid.pe</div>
               <p class="encargado-exp" id="encargadoExperiencia"></p>
             </div>
           </div>
@@ -265,7 +285,7 @@
       <section class="card arena-card" aria-label="Tu consola de participación">
         <div class="timer-section">
           <div class="timer-header">
-            <span class="timer-title">⏱️ TIEMPO RESTANTE PARA OFERTAR</span>
+            <span class="timer-title">TIEMPO RESTANTE PARA OFERTAR</span>
             <span class="phase-tag" id="auctionPhaseTag">ESTRADO ABIERTO • PUJAS EN VIVO</span>
           </div>
 
@@ -282,9 +302,11 @@
           </div>
 
           <div class="anti-sniping-banner hidden" id="antiSnipingBanner" role="status">
-            <span class="alert-icon" aria-hidden="true">⚡</span>
+            <span class="alert-icon" aria-hidden="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </span>
             <div class="alert-content">
-              <strong>¡Tiempo extendido +30 segundos!</strong>
+              <strong>Tiempo extendido +30 segundos</strong>
               <span>Entró una oferta en el cierre; dispones de tiempo adicional para decidir tu siguiente movimiento.</span>
             </div>
           </div>
@@ -344,7 +366,7 @@
             </div>
             <button type="button" class="btn-watchlist-toggle" id="btnToggleWatchCurrent"
               title="Guardar esta subasta en Mi Perfil">
-              ⭐ Guardar
+              Guardar
             </button>
           </div>
 
@@ -373,7 +395,7 @@
           </ul>
 
           <button type="button" class="btn-open-ai-inline" id="btnOpenAiFromCard">
-            ✨ Preguntar al Asistente IA sobre este bien
+            Consultar al Asistente sobre este bien
           </button>
         </div>
 
@@ -389,7 +411,7 @@
         <!-- REACCIONES Y CHAT EN VIVO POR WEBSOCKET EN LA SALA -->
         <div class="room-live-chat-box" id="liveRoomSocialBox">
           <div class="feed-header">
-            <h3>💬 Chat y Reacciones en Vivo</h3>
+            <h3>Chat y Reacciones en Sala</h3>
             <span class="feed-badge">EN DIRECTO</span>
           </div>
 
@@ -415,14 +437,14 @@
         <!-- ESTRADO DEL MARTILLERO (OCULTO PARA USUARIOS NORMALES) -->
         <div class="moderator-section hidden" id="gavelConsoleSection">
           <div class="moderator-header">
-            <span class="moderator-title">⚖️ Control del Martillero</span>
+            <span class="moderator-title">Control del Martillero</span>
             <span class="admin-badge" id="gavelRoleStatus">DIRECCIÓN</span>
           </div>
           <div class="hammer-actions">
             <button type="button" class="btn btn-sm btn-hammer" id="btnActivarSubasta">Reabrir Sala</button>
             <button type="button" class="btn btn-sm btn-hammer" id="btnMartilloConteo">¡A la una, a las dos!</button>
             <button type="button" class="btn btn-sm btn-adjudicar" id="btnAdjudicar">
-              🔨 ¡CERRAR Y ADJUDICAR BIEN!
+              CERRAR Y ADJUDICAR BIEN
             </button>
           </div>
         </div>
@@ -486,10 +508,10 @@
             <div class="composer-field">
               <label for="socialPostTag">Tema</label>
               <select id="socialPostTag" name="socialTag" class="brand-select">
-                <option value="COMUNIDAD">💬 Comunidad</option>
-                <option value="ADELANTO DE LOTE">✨ Adelanto de Lote</option>
-                <option value="COLECCIONISMO">🏺 Coleccionismo</option>
-                <option value="CONSULTA">❓ Consulta</option>
+                <option value="COMUNIDAD">Comunidad</option>
+                <option value="ADELANTO DE LOTE">Adelanto de Lote</option>
+                <option value="COLECCIONISMO">Coleccionismo</option>
+                <option value="CONSULTA">Consulta</option>
               </select>
             </div>
 
@@ -522,11 +544,11 @@
           <h3>¿Cómo funciona la comunidad?</h3>
           <ul class="clean-bullet-list">
             <li><strong>Vendedores:</strong> anuncian próximos bienes con fotos antes de que abran en el cronograma.</li>
-            <li><strong>Compradores:</strong> consultan detalles de conservación, guardan favoritos y reaccionan con ❤️.</li>
+            <li><strong>Compradores:</strong> consultan detalles de conservación, guardan favoritos y participan en comunidad.</li>
             <li><strong>Martilleros:</strong> comparten recomendaciones para ofertar con seguridad.</li>
           </ul>
           <button type="button" class="btn-open-ai-inline" id="btnOpenAiFromSocial">
-            ✨ Consultar al Asistente IA
+            Consultar al Asistente LiveBid
           </button>
         </div>
       </aside>
@@ -565,15 +587,15 @@
           <div class="theme-radio-group" role="radiogroup" aria-label="Preferencia de modo de color">
             <label class="theme-choice-card">
               <input type="radio" name="themePreference" value="light dark" checked>
-              <span>🖥️ Automático (según tu sistema)</span>
+              <span>Automático (según tu sistema)</span>
             </label>
             <label class="theme-choice-card">
               <input type="radio" name="themePreference" value="light">
-              <span>☀️ Modo Claro (Marfil y Bronce)</span>
+              <span>Modo Claro</span>
             </label>
             <label class="theme-choice-card">
               <input type="radio" name="themePreference" value="dark">
-              <span>🌙 Modo Oscuro (Obsidiana y Oro)</span>
+              <span>Modo Oscuro</span>
             </label>
           </div>
         </div>
@@ -626,7 +648,7 @@
           <div class="feed-header">
             <div>
               <span class="section-eyebrow">MI AGENDA PERSONAL</span>
-              <h3>⭐ Subastas Guardadas y Recordatorios</h3>
+              <h3>Subastas Guardadas y Recordatorios</h3>
             </div>
             <button type="button" class="btn-pill-quick" data-go-view="cronograma">Explorar Cronograma</button>
           </div>
@@ -640,25 +662,15 @@
   <!-- NOTIFICACIÓN GLOBAL FLOTANTE -->
   <div class="feedback-toast hidden" id="feedbackToast" role="status" aria-live="polite"></div>
 
-  <!-- WIDGET DINÁMICO VISIBLE DEL ASISTENTE IA (ESQUINA INFERIOR DERECHA) -->
+  <!-- WIDGET EJECUTIVO COMPACTO DEL ASISTENTE (ESQUINA INFERIOR DERECHA, SIN POPUPS INTRUSIVOS) -->
   <div class="ai-floating-widget" id="aiFloatingWidget">
-    <div class="ai-greeting-bubble" id="aiGreetingBubble">
-      <button type="button" class="ai-bubble-dismiss" id="btnDismissAiBubble" aria-label="Ocultar saludo">✕</button>
-      <p id="aiBubbleText">
-        👋 <strong>¡Hola! Soy tu Asistente IA.</strong> ¿Te ayudo a buscar en el cronograma, publicar un bien o configurar tu perfil?
-      </p>
-      <div class="ai-bubble-actions">
-        <button type="button" class="ai-mini-btn" data-ai-quick="¿Cómo busco una subasta en el cronograma?">Ver ayuda</button>
-        <button type="button" class="ai-mini-btn" data-ai-quick="¿Cómo puedo subir y vender un bien de valor?">Quiero vender</button>
-      </div>
-    </div>
+    <div class="ai-greeting-bubble hidden" id="aiGreetingBubble" aria-hidden="true"></div>
 
     <button type="button" class="floating-ai-fab" id="btnFloatingAiAssistant"
-      aria-label="Abrir conversación con el Asistente IA" aria-controls="aiAssistantDrawer" aria-expanded="false">
-      <span class="ai-orb-pulse" aria-hidden="true">✨</span>
+      aria-label="Abrir conversación con el Asistente LiveBid" aria-controls="aiAssistantDrawer" aria-expanded="false">
+      <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
       <span class="fab-labels">
-        <strong>Asistente Gemini</strong>
-        <small>En línea • Pregúntame</small>
+        <strong>Asistente LiveBid</strong>
       </span>
     </button>
   </div>
@@ -671,7 +683,7 @@
       <aside class="Drawer-sheet">
         <header class="assistant-header">
           <div>
-            <span class="assistant-eyebrow">ASISTENTE INTERACTIVO • GOOGLE GEMINI</span>
+            <span class="assistant-eyebrow">CONCIERGE DE SUBASTAS</span>
             <h2 id="aiAssistantTitle">Asistente LiveBid</h2>
           </div>
           <div class="assistant-header-right">
@@ -684,17 +696,17 @@
         <div class="assistant-body">
           <div class="assistant-context-bar" id="aiLiveContextBar">
             <span class="context-dot" aria-hidden="true"></span>
-            <span id="aiLiveContextText">Listo para guiarte en toda la app</span>
+            <span id="aiLiveContextText">Listo para guiarte en toda la plataforma</span>
           </div>
 
           <div class="assistant-messages" id="aiChatMessages" role="log" aria-live="polite">
             <div class="ai-msg assistant">
-              <div class="ai-msg-author">✨ Asistente LiveBid</div>
-              <div class="ai-msg-text">¡Bienvenido! Conozco todas las secciones de la app: Cronograma, Sala en Vivo, Catálogo, Social Feed y Mi Perfil. ¿En qué te ayudo hoy?</div>
+              <div class="ai-msg-author">Asistente LiveBid</div>
+              <div class="ai-msg-text">Consulta bienes por categoría o presupuesto (ej. «busco una joya de 20000»), horarios del cronograma, reglas de garantía reembolsable o consignación de lotes.</div>
               <div class="ai-nav-shortcuts">
-                <button type="button" class="ai-shortcut-pill" data-assistant-goto="cronograma">🗓️ Ir al Cronograma</button>
-                <button type="button" class="ai-shortcut-pill" data-assistant-goto="social">🌐 Abrir Social Feed</button>
-                <button type="button" class="ai-shortcut-pill" data-assistant-goto="perfil">👤 Ir a Mi Perfil</button>
+                <button type="button" class="ai-shortcut-pill" data-assistant-goto="cronograma">Cronograma</button>
+                <button type="button" class="ai-shortcut-pill" data-assistant-goto="catalogo">Catálogo</button>
+                <button type="button" class="ai-shortcut-pill" data-assistant-goto="perfil">Mi Perfil</button>
               </div>
             </div>
           </div>
@@ -753,7 +765,7 @@
           autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"
           data-error="loginEmailError" autofocus>
         <div id="loginEmailError" class="error-msg">
-          <span role="img" aria-label="Error">❌</span> Ingresa un correo válido (ejemplo: tu@correo.com).
+          Ingresa un correo válido (ejemplo: tu@correo.com).
         </div>
       </div>
 
@@ -763,10 +775,12 @@
           <input type="password" id="loginPassword" name="password" required placeholder="Ingresa tu contraseña"
             autocomplete="current-password" enterkeyhint="done" data-error="loginPasswordError">
           <button type="button" class="btn-pwd-toggle" data-toggle-pwd="loginPassword" aria-pressed="false"
-            aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+            aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
         <div id="loginPasswordError" class="error-msg">
-          <span role="img" aria-label="Error">❌</span> Ingresa tu contraseña para continuar.
+          Ingresa tu contraseña para continuar.
         </div>
       </div>
 
@@ -777,7 +791,7 @@
 
     <form id="registerForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/register">
       <div id="sellerOnboardingBanner" class="seller-guide-banner hidden">
-        <strong>✨ ¿Quieres subastar un bien u objeto de valor?</strong>
+        <strong>¿Deseas subastar un bien u objeto de valor?</strong>
         <span>Selecciona el perfil <strong>Vendedor / Consignante</strong> para subir fotografías y fichas de tus artículos.</span>
       </div>
 
@@ -787,7 +801,7 @@
           <input type="text" id="regName" name="name" required placeholder="Ej. Elena Vargas" autocomplete="name"
             enterkeyhint="next" data-error="regNameError">
           <div id="regNameError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Indica tu nombre completo.
+            Indica tu nombre completo.
           </div>
         </div>
         <div class="form-group">
@@ -796,7 +810,7 @@
             autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"
             data-error="regEmailError">
           <div id="regEmailError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Ingresa un correo electrónico real con dominio válido.
+            Ingresa un correo electrónico real con dominio válido.
           </div>
         </div>
       </div>
@@ -809,10 +823,12 @@
             <input type="password" id="regPassword" name="password" required minlength="8" placeholder="Al menos 8 caracteres"
               autocomplete="new-password" enterkeyhint="next" aria-describedby="regPasswordHint" data-error="regPasswordError">
             <button type="button" class="btn-pwd-toggle" data-toggle-pwd="regPassword" aria-pressed="false"
-              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
           <div id="regPasswordError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> La contraseña debe tener mínimo 8 caracteres.
+            La contraseña debe tener mínimo 8 caracteres.
           </div>
         </div>
         <div class="form-group">
@@ -829,7 +845,7 @@
           <label for="regDoc">Documento de Identidad</label>
           <input type="text" id="regDoc" required placeholder="Ej. DNI 45892103" enterkeyhint="next" data-error="regDocError">
           <div id="regDocError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Indica tu documento oficial.
+            Indica tu documento oficial.
           </div>
         </div>
         <div class="form-group">
@@ -837,7 +853,7 @@
           <input type="tel" id="regPhone" required placeholder="+51 999 888 777" autocomplete="tel"
             enterkeyhint="done" data-error="regPhoneError">
           <div id="regPhoneError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Indica un teléfono de contacto.
+            Indica un teléfono de contacto.
           </div>
         </div>
       </div>
@@ -856,7 +872,9 @@
       <input type="hidden" id="verifyEmailAddress" name="email" value="">
 
       <div class="verify-step-intro">
-        <span class="verify-mail-badge" aria-hidden="true">✉️</span>
+        <span class="verify-mail-badge" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        </span>
         <p class="verify-step-lead">
           Enviamos un código de verificación de 6 dígitos a <strong id="verifyTargetEmailLabel">tu correo</strong>.
         </p>
@@ -902,14 +920,14 @@
     </div>
 
     <div class="dialog-tabs">
-      <button type="button" class="dialog-tab active" data-lot-tab="detalles">📷 1. Fotos y Ficha Actual</button>
-      <button type="button" class="dialog-tab" data-lot-tab="encargado">⚖️ 2. Martillero Responsable</button>
-      <button type="button" class="dialog-tab" data-lot-tab="nueva">✨ 3. Publicar Nuevo Bien</button>
+      <button type="button" class="dialog-tab active" data-lot-tab="detalles">1. Fotos y Ficha Actual</button>
+      <button type="button" class="dialog-tab" data-lot-tab="encargado">2. Martillero Responsable</button>
+      <button type="button" class="dialog-tab" data-lot-tab="nueva">3. Publicar Nuevo Bien</button>
     </div>
 
     <form id="lotDetailsForm" class="dialog-form">
       <div class="seller-guide-banner" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>✏️ Estás editando el bien actual en sala (<strong id="lotEditCurrentIdLabel">#SUB-2026-001</strong>).</span>
+        <span>Estás editando el bien actual en sala (<strong id="lotEditCurrentIdLabel">#SUB-2026-001</strong>).</span>
         <button type="button" class="btn-pill-quick" id="btnSwitchToNewLotFromEdit">＋ Crear otro bien aparte</button>
       </div>
 
@@ -937,7 +955,7 @@
         </div>
         <div class="image-upload-controls">
           <div class="upload-actions-row">
-            <label for="lotImageFileInput" class="btn-file-upload">📷 Subir Fotos desde Celular o PC (máx. 5)</label>
+            <label for="lotImageFileInput" class="btn-file-upload">Subir Fotografías (máx. 5)</label>
             <input type="file" id="lotImageFileInput" name="lot_images" accept="image/*" multiple class="sr-only">
             <span class="field-hint" id="lotImagesCounterHint">0 / 5 fotos cargadas</span>
           </div>
@@ -1042,7 +1060,7 @@
 
     <form id="newAuctionForm" class="dialog-form hidden">
       <div class="seller-guide-banner">
-        <strong>📋 Flujo Oficial de Consignación y Verificación</strong>
+        <strong>Flujo Oficial de Consignación y Verificación</strong>
         <span><strong>1. Vendedor</strong> sube fotos reales, precio y documentación → <strong>2. Martillero o Admin</strong> revisa y verifica autenticidad → <strong>3. Sala en Vivo</strong> abre ofertas protegidas.</span>
       </div>
 
@@ -1052,7 +1070,7 @@
           <input type="text" id="newSubTitulo" name="titulo" required placeholder="Ej. Reloj Rolex Daytona • Oro 18k"
             data-error="newSubTituloError">
           <div id="newSubTituloError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Escribe el nombre del bien a subastar.
+            Escribe el nombre del bien a subastar.
           </div>
         </div>
         <div class="form-group">
@@ -1060,7 +1078,7 @@
           <input type="number" id="newSubPrecioBase" name="precio_base" required min="100" step="100" value="35000"
             data-error="newSubPrecioError">
           <div id="newSubPrecioError" class="error-msg">
-            <span role="img" aria-label="Error">❌</span> Indica un precio mayor o igual a S/. 100.
+            Indica un precio mayor o igual a S/. 100.
           </div>
         </div>
       </div>
@@ -1112,7 +1130,7 @@
         </div>
         <div class="image-upload-controls">
           <div class="upload-actions-row">
-            <label for="newSubImageFile" class="btn-file-upload">📷 Subir Fotografías del Bien (hasta 5)</label>
+            <label for="newSubImageFile" class="btn-file-upload">Subir Fotografías del Bien (hasta 5)</label>
             <input type="file" id="newSubImageFile" name="new_lot_images" accept="image/*" multiple class="sr-only">
             <span class="field-hint" id="newSubImagesCounterHint">0 / 5 fotos cargadas</span>
           </div>
@@ -1152,10 +1170,10 @@
 
     <div class="dialog-tabs" id="adminModalTabs">
       <button type="button" class="dialog-tab active" data-admin-tab="usuarios" id="tabBtnAdminUsers">
-        👥 Usuarios, Roles y KYC
+        Usuarios, Roles y KYC
       </button>
       <button type="button" class="dialog-tab" data-admin-tab="lotes" id="tabBtnAdminLots">
-        🏛️ Verificación de Bienes (<span id="pendingLotsCountText">0</span> pendientes)
+        Verificación de Bienes (<span id="pendingLotsCountText">0</span> pendientes)
       </button>
     </div>
 
@@ -1194,7 +1212,7 @@
       <div class="admin-policy-bar" id="adminAuthPolicyBar">
         <div class="policy-bar-head">
           <div>
-            <strong>🛡️ Control de Verificación de Correo y Acceso Automático</strong>
+            <strong>Control de Verificación de Correo y Acceso Automático</strong>
             <span class="field-hint">El Administrador controla cómo validan su correo y acceden los nuevos registros.</span>
           </div>
           <span class="kyc-pill-pending" id="adminSmtpStatusBadge">Comprobando correo...</span>
@@ -1219,7 +1237,7 @@
         <div class="admin-filters">
           <search aria-label="Buscar usuarios por nombre, correo o documento" class="admin-search-wrap">
             <label for="adminUserSearchInput" class="sr-only">Buscar usuario o actor</label>
-            <input type="search" id="adminUserSearchInput" name="q" placeholder="🔍 Buscar nombre, correo, DNI/RUC..."
+            <input type="search" id="adminUserSearchInput" name="q" placeholder="Buscar nombre, correo, DNI/RUC..."
               autocorrect="off" autocapitalize="none" spellcheck="false">
           </search>
 
@@ -1244,8 +1262,8 @@
           <label for="adminFilterEmailVerified">Correo:</label>
           <select id="adminFilterEmailVerified" name="adminFilterEmailVerified" class="brand-select">
             <option value="">Todos</option>
-            <option value="VERIFICADO">📧 Verificados</option>
-            <option value="SIN_VERIFICAR">📩 Sin validar</option>
+            <option value="VERIFICADO">Verificados</option>
+            <option value="SIN_VERIFICAR">Sin validar</option>
           </select>
         </div>
 
@@ -1254,7 +1272,7 @@
             class="btn-pill-quick localhost-dev-only hidden" id="btnOpenSwaggerDocs"
             style="text-decoration:none;"
             title="Consola técnica OpenAPI exclusiva para Administrador en entorno local">
-            📄 Ver OpenAPI (/swagger)
+            OpenAPI (/swagger)
           </a>
           <button type="button" class="btn-pill-quick" id="btnRefreshUsers">Actualizar</button>
           <button type="button" class="btn-primary-action" id="btnOpenCreateActorModal">＋ Nuevo Actor / Usuario</button>
@@ -1366,7 +1384,7 @@
 
       <div class="stripe-card-element-box">
         <div class="stripe-card-header">
-          <span>🔒 Pasarela Cifrada</span>
+          <span>Pasarela Cifrada TLS</span>
           <span class="stripe-brand-badges">VISA • MASTERCARD • AMEX</span>
         </div>
         <div class="stripe-card-grid">
@@ -1415,7 +1433,7 @@
           <div class="storefront-badges">
             <span class="tier-pill" id="storefrontRoleBadge">VENDEDOR</span>
             <span class="verified-badge" id="storefrontVerifiedBadge">✓ Identidad Verificada</span>
-            <span class="feed-badge" id="storefrontLikesStat">❤️ 0 reacciones</span>
+            <span class="feed-badge" id="storefrontLikesStat">0 reacciones</span>
           </div>
           <p class="storefront-bio" id="storefrontBioText"></p>
         </div>
@@ -1451,7 +1469,7 @@
       <input type="hidden" id="actorEditUserId" value="">
 
       <div class="seller-guide-banner" id="actorRolePermissionsBox">
-        <strong id="actorRoleSummaryTitle">🎯 Permisos del Actor: POSTOR (Comprador)</strong>
+        <strong id="actorRoleSummaryTitle">Permisos del Actor: POSTOR (Comprador)</strong>
         <span id="actorRoleSummaryDesc">Puede activar garantías reembolsables, pujar en tiempo real y participar en el chat y muro social.</span>
       </div>
 
@@ -1506,7 +1524,9 @@
             <input type="password" id="actorPasswordInput" name="password" minlength="8"
               autocomplete="new-password" placeholder="Mínimo 8 caracteres">
             <button type="button" class="btn-pwd-toggle" data-toggle-pwd="actorPasswordInput" aria-pressed="false"
-              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">👁️</button>
+              aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
         </div>
         <div class="form-group">
@@ -1535,15 +1555,15 @@
 
       <div class="dialog-footer actor-dialog-footer">
         <div class="actor-extra-actions" id="actorEditExtraActions">
-          <button type="button" class="btn-pill-quick" id="btnAdminActorSendOtp">📨 Enviar código OTP al correo</button>
-          <button type="button" class="btn-table-act block" id="btnAdminActorDelete">🗑️ Eliminar cuenta sin historial</button>
+          <button type="button" class="btn-pill-quick" id="btnAdminActorSendOtp">Enviar código OTP al correo</button>
+          <button type="button" class="btn-table-act block" id="btnAdminActorDelete">Eliminar cuenta sin historial</button>
         </div>
         <button type="submit" class="btn-gold-primary" id="btnSaveActorSubmit">Guardar Actor</button>
       </div>
     </form>
   </dialog>
 
-  <script src="/app.js?v=20261208-v11"></script>
+  <script src="/app.js?v=20261209-v12"></script>
 </body>
 
 </html>

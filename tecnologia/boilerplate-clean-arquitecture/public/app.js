@@ -168,19 +168,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function cambiarVistaActiva(nombreVista) {
     if (!vistasMap[nombreVista]) return;
+    const cambioReal = state.vistaActiva !== nombreVista;
     state.vistaActiva = nombreVista;
 
-    Object.entries(vistasMap).forEach(([key, el]) => {
-      if (el) el.classList.toggle('hidden', key !== nombreVista);
-    });
+    const aplicarCambioDOM = () => {
+      Object.entries(vistasMap).forEach(([key, el]) => {
+        if (el) el.classList.toggle('hidden', key !== nombreVista);
+      });
 
-    document.querySelectorAll('[data-nav-view]').forEach((btn) => {
-      if (btn.getAttribute('data-nav-view') === nombreVista) {
-        btn.setAttribute('aria-current', 'page');
-      } else {
-        btn.removeAttribute('aria-current');
-      }
-    });
+      document.querySelectorAll('[data-nav-view]').forEach((btn) => {
+        if (btn.getAttribute('data-nav-view') === nombreVista) {
+          btn.setAttribute('aria-current', 'page');
+        } else {
+          btn.removeAttribute('aria-current');
+        }
+      });
+    };
+
+    if (
+      cambioReal &&
+      typeof document.startViewTransition === 'function' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      document.startViewTransition(aplicarCambioDOM);
+    } else {
+      aplicarCambioDOM();
+    }
 
     if (nombreVista === 'social') {
       cargarSocialFeed();
@@ -297,7 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('storefrontInitials').textContent = inicialesDeNombre(v.nombre);
       document.getElementById('storefrontRoleBadge').textContent = v.rol || 'VENDEDOR';
       document.getElementById('storefrontVerifiedBadge').textContent = v.verificado ? '✓ Identidad Verificada' : 'Perfil Registrado';
-      document.getElementById('storefrontLikesStat').textContent = `❤️ ${v.reputacion_likes || 0} reacciones en comunidad`;
+      document.getElementById('storefrontLikesStat').textContent = `${v.reputacion_likes || 0} reacciones en comunidad`;
       document.getElementById('storefrontBioText').textContent = v.bio || 'Consignante de bienes verificados en la plataforma.';
 
       const aucList = document.getElementById('storefrontAuctionsList');
@@ -339,7 +352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       pubs.slice(0, 4).forEach((pub) => {
         const pBox = document.createElement('div');
         pBox.className = 'room-chat-line';
-        pBox.textContent = `«${pub.contenido}» (❤️ ${pub.likes_count || 0})`;
+        pBox.textContent = `«${pub.contenido}» (${pub.likes_count || 0} reacciones)`;
         postsList.appendChild(pBox);
       });
 
@@ -466,7 +479,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const watchBtn = document.getElementById('btnToggleWatchCurrent');
     if (watchBtn) {
       const siguiendo = state.watchlist.has(state.subastaId);
-      watchBtn.textContent = siguiendo ? '⭐ Guardada en Mi Perfil' : '⭐ Guardar';
+      watchBtn.textContent = siguiendo ? 'Guardada en Mi Perfil' : 'Guardar';
     }
   }
 
@@ -483,7 +496,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       elAuthBtnLabel.textContent = 'Cambiar Cuenta';
 
       if (state.garantiaActiva && state.garantiaActiva.estado === 'RETENIDA') {
-        elEscrowBadge.textContent = `💳 Garantía: S/. ${formatearNumero(state.garantiaActiva.monto)} (RETENIDA)`;
+        elEscrowBadge.textContent = `Garantía: S/. ${formatearNumero(state.garantiaActiva.monto)} (RETENIDA)`;
       } else {
         elEscrowBadge.textContent = 'Ir a Mi Perfil y Ajustes';
       }
@@ -541,8 +554,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       state.watchlist.add(id);
       const sub = state.subastas.find((x) => x.id === id);
-      registrarNotificacion(`⭐ Guardaste "${sub?.titulo || id}" en tus recordatorios.`, id);
-      mostrarToast('⭐ Subasta guardada en Mi Perfil y Campana de Alertas.', 'success');
+      registrarNotificacion(`Guardaste "${sub?.titulo || id}" en tus recordatorios.`, id);
+      mostrarToast('Subasta guardada en Mi Perfil y Alertas.', 'success');
     }
     try {
       localStorage.setItem('livebid_watchlist', JSON.stringify([...state.watchlist]));
@@ -560,13 +573,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ---------------------------------------------------------------------------
   // 6. CRONOGRAMA Y CATÁLOGO DE BIENES (POSTGRESQL)
   // ---------------------------------------------------------------------------
-  function iconoPorCategoria(catRaw) {
+  function svgPorCategoria(catRaw, size = 26) {
     const c = String(catRaw || '').toUpperCase();
-    if (c.includes('VEHIC') || c.includes('AUTO') || c.includes('4X4')) return '🚘';
-    if (c.includes('RELOJ') || c.includes('JOYA') || c.includes('ORO')) return '⌚';
-    if (c.includes('ARTE') || c.includes('ANTIG') || c.includes('PINT')) return '🖼️';
-    if (c.includes('INMUEB') || c.includes('CASA') || c.includes('PROP')) return '🏛️';
-    return '💎';
+    const attrs = `viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+    if (c.includes('VEHIC') || c.includes('AUTO') || c.includes('4X4')) {
+      return `<svg ${attrs}><path d="M5 17h14v-5l-2-5H7l-2 5v5Z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M3 12h18"/></svg>`;
+    }
+    if (c.includes('RELOJ') || c.includes('JOYA') || c.includes('ORO')) {
+      return `<svg ${attrs}><circle cx="12" cy="12" r="6"/><polyline points="12 9 12 12 14 13.5"/><path d="m16.51 17.35-.35 3.83a2 2 0 0 1-2 1.82H9.83a2 2 0 0 1-2-1.82l-.35-3.83m.01-10.7.35-3.83A2 2 0 0 1 9.83 1h4.35a2 2 0 0 1 2 1.82l.35 3.83"/></svg>`;
+    }
+    if (c.includes('ARTE') || c.includes('ANTIG') || c.includes('PINT')) {
+      return `<svg ${attrs}><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`;
+    }
+    if (c.includes('INMUEB') || c.includes('CASA') || c.includes('PROP')) {
+      return `<svg ${attrs}><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9v.01M15 9v.01M9 13v.01M15 13v.01M10 21v-4h4v4"/></svg>`;
+    }
+    return `<svg ${attrs}><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>`;
   }
 
   function formatearCategoriaHumana(catRaw) {
@@ -629,13 +651,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const estadoSpan = document.createElement('span');
       if (estado === 'CERRADA') {
         estadoSpan.className = 'card-state-pill closed';
-        estadoSpan.textContent = '🏁 Finalizada';
+        estadoSpan.textContent = 'Finalizada';
       } else if (estado === 'PENDIENTE') {
         estadoSpan.className = 'card-state-pill pending';
-        estadoSpan.textContent = '⏳ En Verificación';
+        estadoSpan.textContent = 'En Verificación';
       } else {
         estadoSpan.className = 'card-state-pill live';
-        estadoSpan.textContent = '🟢 En Vivo';
+        estadoSpan.textContent = 'En Vivo';
       }
       const cierreSpan = document.createElement('span');
       cierreSpan.textContent = `Cierre: ${formatearFechaCorta(s.cierre)}`;
@@ -653,7 +675,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const body = document.createElement('div');
       body.className = 'schedule-meta-list';
       const h3 = document.createElement('h3');
-      h3.textContent = `${iconoPorCategoria(det.categoria || s.titulo)} ${s.titulo}`;
+      h3.textContent = s.titulo;
       const loc = document.createElement('span');
       loc.textContent = `${formatearCategoriaHumana(det.categoria)} • ${det.ubicacion || 'Exhibición Lima'}`;
       const pr = document.createElement('strong');
@@ -667,7 +689,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const watchBtn = document.createElement('button');
       watchBtn.type = 'button';
       watchBtn.className = `btn-watch-item${siguiendo ? ' is-watched' : ''}`;
-      watchBtn.textContent = siguiendo ? '⭐ Guardado' : '☆ Recordar';
+      watchBtn.textContent = siguiendo ? 'Guardado' : 'Recordar';
       watchBtn.addEventListener('click', () => alternarSeguimientoSubasta(s.id));
 
       const enterBtn = document.createElement('button');
@@ -747,7 +769,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         media.setAttribute('aria-hidden', 'true');
         const em = document.createElement('span');
         em.className = 'media-emoji';
-        em.textContent = iconoPorCategoria(det.categoria || s.titulo);
+        em.innerHTML = svgPorCategoria(det.categoria || s.titulo, 32);
         const cap = document.createElement('span');
         cap.className = 'media-caption';
         cap.textContent = det.ubicacion || 'Sala Oficial';
@@ -767,7 +789,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         pill.textContent = 'Finalizada';
       } else if (estado === 'PENDIENTE') {
         pill.className = 'card-state-pill pending';
-        pill.textContent = '⏳ En verificación';
+        pill.textContent = 'En verificación';
       } else {
         pill.className = 'card-state-pill live';
         pill.textContent = 'En vivo';
@@ -883,7 +905,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const esMia = state.usuarioActual?.id === ev.bidder_id;
             if (!esMia && state.misSubastasOfertadas.has(ev.auction_id)) {
               registrarNotificacion(
-                `⚠️ Superaron tu oferta en "${state.subastaActual?.titulo || ev.auction_id}" (Nueva oferta: S/. ${formatearNumero(state.precioActual)}).`,
+                `Superaron tu oferta en "${state.subastaActual?.titulo || ev.auction_id}" (Nueva oferta: S/. ${formatearNumero(state.precioActual)}).`,
                 ev.auction_id
               );
             }
@@ -900,7 +922,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             if (state.watchlist.has(ev.auction_id) || state.misSubastasOfertadas.has(ev.auction_id)) {
               registrarNotificacion(
-                `🔨 Finalizó "${state.subastaActual?.titulo || ev.auction_id}" en S/. ${formatearNumero(state.precioActual)}.`,
+                `Finalizó "${state.subastaActual?.titulo || ev.auction_id}" en S/. ${formatearNumero(state.precioActual)}.`,
                 ev.auction_id
               );
             }
@@ -1101,12 +1123,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.activa = false;
       state.tiempoSegundos = 0;
       elTopAuctionStateLabel.textContent = 'EN VERIFICACIÓN';
-      if (phaseTag) phaseTag.textContent = '⏳ EN CURADURÍA • PENDIENTE DE VERIFICACIÓN OFICIAL';
+      if (phaseTag) phaseTag.textContent = 'EN CURADURÍA • PENDIENTE DE VERIFICACIÓN OFICIAL';
     } else if (estado === 'EN_CONTEO') {
       state.activa = true;
       if (state.tiempoSegundos > 15 || state.tiempoSegundos <= 0) state.tiempoSegundos = 15;
       elTopAuctionStateLabel.textContent = 'ÚLTIMOS LLAMADOS';
-      if (phaseTag) phaseTag.textContent = '🔔 ¡A LA UNA, A LAS DOS!';
+      if (phaseTag) phaseTag.textContent = 'ÚLTIMOS LLAMADOS • ¡A LA UNA, A LAS DOS!';
     } else {
       state.activa = true;
       if (data.cierre) {
@@ -1126,8 +1148,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const det = data.detalles_lote || {};
     document.getElementById('lotCategoryBadge').textContent = formatearCategoriaHumana(det.categoria || 'Catálogo').toUpperCase();
     document.getElementById('lotLocationBadge').textContent = det.ubicacion || 'LIMA - PERÚ';
-    document.getElementById('lotInspectorBadge').textContent = det.inspeccionado_por ? `★ ${det.inspeccionado_por}` : '★ BIEN VERIFICADO';
-    document.getElementById('defaultLotEmoji').textContent = iconoPorCategoria(det.categoria || data.titulo);
+    document.getElementById('lotInspectorBadge').textContent = det.inspeccionado_por ? det.inspeccionado_por : 'BIEN VERIFICADO';
+    document.getElementById('defaultLotEmoji').innerHTML = svgPorCategoria(det.categoria || data.titulo, 48);
 
     const mainImg = document.getElementById('mainLotImage');
     const iconStage = document.getElementById('defaultLotIconStage');
@@ -1178,11 +1200,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         a.rel = 'noopener noreferrer';
         a.style.color = 'inherit';
         a.style.textDecoration = 'underline';
-        a.textContent = estado === 'PENDIENTE' ? '📄 Revisar Certificado Adjunto' : '✓ Tasación Verificada (Ver Documento)';
+        a.textContent = estado === 'PENDIENTE' ? 'Revisar Certificado Adjunto' : '✓ Tasación Verificada (Ver Documento)';
         certWrap.appendChild(a);
       } else {
         certWrap.textContent = estado === 'PENDIENTE'
-          ? '⏳ EN REVISIÓN DE CURADURÍA OFICIAL'
+          ? 'EN REVISIÓN DE CURADURÍA OFICIAL'
           : 'TASACIÓN Y AUTENTICIDAD VERIFICADAS';
       }
     }
@@ -1225,7 +1247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('encargadoNombre').textContent = enc.nombre || 'Dr. Carlos Mendoza Ríos';
     document.getElementById('encargadoCargo').textContent = enc.cargo || 'Martillero Público Oficial';
     document.getElementById('encargadoLicencia').textContent = enc.licencia ? `Lic. ${enc.licencia}` : 'Acreditado';
-    document.getElementById('encargadoContacto').textContent = enc.contacto ? `📧 ${enc.contacto}` : '';
+    document.getElementById('encargadoContacto').textContent = enc.contacto || '';
     document.getElementById('encargadoExperiencia').textContent = enc.experiencia || '';
 
     const editIdLbl = document.getElementById('lotEditCurrentIdLabel');
@@ -1292,7 +1314,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (state.tiempoSegundos <= 300 && state.watchlist.has(state.subastaId) && !state.alertasCierreEnviadas.has(state.subastaId)) {
         state.alertasCierreEnviadas.add(state.subastaId);
         registrarNotificacion(
-          `⏰ ¡Atención! Tu subasta guardada "${state.subastaActual?.titulo || state.subastaId}" está en sus últimos minutos.`,
+          `Tu subasta guardada "${state.subastaActual?.titulo || state.subastaId}" está en sus últimos minutos.`,
           state.subastaId
         );
       }
@@ -1530,7 +1552,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const lotBtn = document.createElement('button');
         lotBtn.type = 'button';
         lotBtn.className = 'social-linked-lot';
-        lotBtn.textContent = `🔨 Ver bien vinculado en Sala (${p.subasta_id})`;
+        lotBtn.textContent = `Ver bien vinculado en Sala (${p.subasta_id})`;
         lotBtn.addEventListener('click', () => irASalaDeBien(p.subasta_id));
         card.appendChild(lotBtn);
       }
@@ -1540,7 +1562,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const likeBtn = document.createElement('button');
       likeBtn.type = 'button';
       likeBtn.className = 'btn-social-like';
-      likeBtn.textContent = `❤️ Me interesa (${p.likes_count || 0})`;
+      likeBtn.textContent = `Me interesa (${p.likes_count || 0})`;
       likeBtn.addEventListener('click', async () => {
         if (!state.authToken) {
           mostrarToast('Inicia sesión para reaccionar a las publicaciones de la comunidad.', 'error');
@@ -1555,7 +1577,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (r.ok) {
           const d = await r.json();
           p.likes_count = d.likes_count;
-          likeBtn.textContent = `❤️ Me interesa (${p.likes_count})`;
+          likeBtn.textContent = `Me interesa (${p.likes_count})`;
         }
       });
       actions.appendChild(likeBtn);
@@ -1646,7 +1668,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (res.ok) {
       e.target.reset();
       await cargarSocialFeed();
-      mostrarToast('✨ Tu publicación ya está visible en el Social Feed.', 'success');
+      mostrarToast('Tu publicación ya está visible en el Social Feed.', 'success');
     } else {
       mostrarToast('No se pudo publicar en este momento.', 'error');
     }
@@ -1709,7 +1731,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const p = document.createElement('p');
         p.style.fontSize = '0.84rem';
         p.style.color = 'var(--text-secondary)';
-        p.textContent = 'Aún no has marcado subastas con ⭐ en el Cronograma.';
+        p.textContent = 'Aún no has guardado subastas desde el Cronograma.';
         watchGrid.appendChild(p);
       } else {
         guardadas.forEach((s) => {
@@ -1895,6 +1917,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => cambiarTabAuth(btn.getAttribute('data-auth-tab'), false));
   });
 
+  const EYE_OPEN_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
+
   document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-toggle-pwd');
@@ -1904,7 +1929,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       input.type = showing ? 'password' : 'text';
       btn.setAttribute('aria-pressed', String(!showing));
       btn.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
-      btn.textContent = showing ? '👁️' : '🙈';
+      btn.innerHTML = showing ? EYE_OPEN_SVG : EYE_OFF_SVG;
     });
   });
 
@@ -1992,7 +2017,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const verif = data.verificacion_correo || {};
 
     mostrarToast(
-      `✅ ¡Cuenta creada! El correo ${data.email} quedó registrado con solicitud de rol ${reqRole}. Confirma el código enviado a tu correo.`,
+      `Cuenta creada. El correo ${data.email} quedó registrado con solicitud de rol ${reqRole}. Confirma el código enviado a tu correo.`,
       'success'
     );
     e.target.reset();
@@ -2033,8 +2058,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (data.acceso_inmediato && data.access_token && data.user) {
       guardarSesion(data.access_token, data.user);
-      mostrarFeedbackDialog('authFeedbackMsg', `✓ ¡Correo verificado! Bienvenido, ${data.user.name}.`, 'success');
-      mostrarToast(`🎉 Correo verificado y sesión iniciada como ${data.user.name} (${data.user.role}).`, 'success');
+      mostrarFeedbackDialog('authFeedbackMsg', `✓ Correo verificado. Bienvenido, ${data.user.name}.`, 'success');
+      mostrarToast(`Correo verificado y sesión iniciada como ${data.user.name} (${data.user.role}).`, 'success');
       setTimeout(() => authDialog.close(), 350);
       return;
     }
@@ -2066,7 +2091,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     mostrarCodigoAsistidoUI(data);
     startWebOtpListener();
-    mostrarFeedbackDialog('authFeedbackMsg', `🔄 Se generó y despachó un nuevo código de 6 dígitos para ${email}.`, 'success');
+    mostrarFeedbackDialog('authFeedbackMsg', `Se generó y envió un nuevo código de 6 dígitos para ${email}.`, 'success');
   });
 
   const MAX_LOT_PHOTOS = 5;
@@ -2399,9 +2424,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     await irASalaDeBien(created.id);
 
     if (autoVerificar) {
-      mostrarToast(`✨ "${created.titulo}" verificado y publicado en el Cronograma, Catálogo y Sala en Vivo.`, 'success');
+      mostrarToast(`"${created.titulo}" verificado y publicado en el Cronograma, Catálogo y Sala en Vivo.`, 'success');
     } else {
-      mostrarToast(`✅ "${created.titulo}" registrado con ${imgs.length} foto(s). Quedó en Cola de Verificación Oficial para que un Martillero o Admin lo active.`, 'success');
+      mostrarToast(`"${created.titulo}" registrado con ${imgs.length} foto(s). Quedó en Cola de Verificación Oficial para que un Martillero o Admin lo active.`, 'success');
     }
   });
 
@@ -2468,10 +2493,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (smtpBadge) {
         if (pol.smtp_configured) {
           smtpBadge.className = 'kyc-pill-ok';
-          smtpBadge.textContent = `📧 ${pol.smtp_host || 'SMTP Real Activo'}`;
+          smtpBadge.textContent = `SMTP activo (${pol.smtp_host || 'configurado'})`;
         } else {
           smtpBadge.className = 'kyc-pill-pending';
-          smtpBadge.textContent = '🧪 Modo Asistido (define SMTP_HOST en .env para correo real)';
+          smtpBadge.textContent = 'Modo asistido local (define SMTP_HOST en .env)';
         }
       }
     } catch (_) {}
@@ -2525,13 +2550,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const imgs = Array.isArray(det.imagenes_urls) ? det.imagenes_urls.filter(Boolean) : [];
       const thumbHtml = imgs.length > 0
         ? `<img src="${escaparHTML(imgs[0])}" alt="" class="admin-lot-thumb">`
-        : `<div class="admin-lot-thumb" style="display:grid;place-items:center;font-size:1.25rem;">${iconoPorCategoria(det.categoria || s.titulo)}</div>`;
+        : `<div class="admin-lot-thumb" style="display:grid;place-items:center;color:var(--text-muted);">${svgPorCategoria(det.categoria || s.titulo, 20)}</div>`;
 
       const estadoPill = s.estado === 'PENDIENTE'
-        ? `<span class="kyc-pill-pending">⏳ PENDIENTE</span>`
+        ? `<span class="kyc-pill-pending">PENDIENTE</span>`
         : (s.estado === 'CERRADA'
-          ? `<span class="tier-pill">🏁 CERRADA</span>`
-          : `<span class="kyc-pill-ok">✓ VERIFICADO (${escaparHTML(s.estado)})</span>`);
+          ? `<span class="tier-pill">CERRADA</span>`
+          : `<span class="kyc-pill-ok">VERIFICADO (${escaparHTML(s.estado)})</span>`);
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -2554,10 +2579,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td>
           <div class="admin-action-group">
             ${s.estado === 'PENDIENTE'
-              ? `<button type="button" class="btn-table-act approve" data-lot-verify="${escaparHTML(s.id)}">✅ Verificar y Publicar</button>`
+              ? `<button type="button" class="btn-table-act approve" data-lot-verify="${escaparHTML(s.id)}">Verificar y Publicar</button>`
               : ''}
-            <button type="button" class="btn-pill-quick" data-lot-inspect="${escaparHTML(s.id)}">📷 Revisar Ficha</button>
-            <button type="button" class="btn-pill-quick" data-lot-open="${escaparHTML(s.id)}">🔨 Ir a Sala</button>
+            <button type="button" class="btn-pill-quick" data-lot-inspect="${escaparHTML(s.id)}">Revisar Ficha</button>
+            <button type="button" class="btn-pill-quick" data-lot-open="${escaparHTML(s.id)}">Ir a Sala</button>
           </div>
         </td>
       `;
@@ -2614,19 +2639,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const ACTOR_ROLE_DESCRIPTIONS = {
     POSTOR: {
-      title: '🎯 Permisos del Actor: POSTOR (Comprador)',
+      title: 'Permisos del Actor: POSTOR (Comprador)',
       desc: 'Activa garantías reembolsables (10%), emite ofertas en tiempo real, usa el chat de sala y guarda subastas en su agenda.'
     },
     VENDEDOR: {
-      title: '🏷️ Permisos del Actor: VENDEDOR (Consignante)',
+      title: 'Permisos del Actor: VENDEDOR (Consignante)',
       desc: 'Sube hasta 5 fotografías reales, precio base/reserva y certificados de sus bienes para revisión oficial y posee vitrina pública.'
     },
     MARTILLERO: {
-      title: '⚖️ Permisos del Actor: MARTILLERO (Director Oficial)',
+      title: 'Permisos del Actor: MARTILLERO (Director Oficial)',
       desc: 'Revisa y publica bienes consignados en Curaduría, conduce el conteo "¡A la una, a las dos!" y adjudica lotes en vivo.'
     },
     ADMIN: {
-      title: '🛡️ Permisos del Actor: ADMIN (Gobernanza Total)',
+      title: 'Permisos del Actor: ADMIN (Gobernanza Total)',
       desc: 'Controla políticas de verificación de correo, crea/edita/suspende usuarios, asigna todos los roles, aprueba KYC y verifica bienes.'
     }
   };
@@ -2741,7 +2766,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     const extra = d.codigo_asistido ? ` Código de soporte: ${d.codigo_asistido}` : '';
-    mostrarFeedbackDialog('adminActorFeedbackMsg', `📨 Código OTP de 6 dígitos enviado (${d.modo_entrega}).${extra}`, 'success');
+    mostrarFeedbackDialog('adminActorFeedbackMsg', `Código OTP de 6 dígitos enviado (${d.modo_entrega}).${extra}`, 'success');
   });
 
   document.getElementById('btnAdminActorDelete')?.addEventListener('click', async () => {
@@ -2754,7 +2779,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (res.status === 204) {
       adminActorDialog.close();
       await cargarUsuariosAdmin();
-      mostrarFeedbackDialog('adminFeedbackMsg', `🗑️ Cuenta ${uid} eliminada del registro.`, 'success');
+      mostrarFeedbackDialog('adminFeedbackMsg', `Cuenta ${uid} eliminada del registro.`, 'success');
       return;
     }
     const d = await res.json().catch(() => ({}));
@@ -2829,11 +2854,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const reqRole = u.requested_role || u.role || 'POSTOR';
       const initialSelectRole = u.status === 'PENDIENTE' && u.requested_role ? u.requested_role : u.role;
       const emailBadge = u.email_verificado
-        ? `<span class="kyc-pill-ok">📧 Correo OK</span>`
-        : `<span class="kyc-pill-pending">📩 Correo sin validar</span>`;
+        ? `<span class="kyc-pill-ok">Correo OK</span>`
+        : `<span class="kyc-pill-pending">Sin validar</span>`;
       const kycBadge = u.kyc_aprobado
-        ? `<span class="kyc-pill-ok">✓ KYC OK</span>`
-        : `<span class="kyc-pill-pending">⏳ Sin KYC</span>`;
+        ? `<span class="kyc-pill-ok">KYC OK</span>`
+        : `<span class="kyc-pill-pending">Sin KYC</span>`;
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -2857,13 +2882,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         </td>
         <td>
           <div class="admin-action-group">
-            <button type="button" class="btn-table-act approve" data-action="approve" data-id="${escaparHTML(u.id)}">✅ Verificar y Activar</button>
-            <button type="button" class="btn-pill-quick" data-action="manage" data-id="${escaparHTML(u.id)}">⚙️ Gestionar</button>
+            <button type="button" class="btn-table-act approve" data-action="approve" data-id="${escaparHTML(u.id)}">Verificar y Activar</button>
+            <button type="button" class="btn-pill-quick" data-action="manage" data-id="${escaparHTML(u.id)}">Gestionar</button>
             ${!u.email_verificado
-              ? `<button type="button" class="btn-pill-quick" data-action="send-otp" data-id="${escaparHTML(u.id)}">📨 Código OTP</button>`
+              ? `<button type="button" class="btn-pill-quick" data-action="send-otp" data-id="${escaparHTML(u.id)}">Código OTP</button>`
               : ''}
-            <button type="button" class="btn-table-act suspend" data-action="suspend" data-id="${escaparHTML(u.id)}">⏸️ Suspender</button>
-            <button type="button" class="btn-table-act block" data-action="block" data-id="${escaparHTML(u.id)}">🚫 Bloquear</button>
+            <button type="button" class="btn-table-act suspend" data-action="suspend" data-id="${escaparHTML(u.id)}">Suspender</button>
+            <button type="button" class="btn-table-act block" data-action="block" data-id="${escaparHTML(u.id)}">Bloquear</button>
           </div>
         </td>
       `;
@@ -2911,7 +2936,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const dOtp = await rOtp.json().catch(() => ({}));
           if (rOtp.ok) {
             const codeTxt = dOtp.codigo_asistido ? ` (Código asistido: ${dOtp.codigo_asistido})` : '';
-            mostrarFeedbackDialog('adminFeedbackMsg', `📨 Código OTP de 6 dígitos enviado al usuario ${uid} vía ${dOtp.modo_entrega}.${codeTxt}`, 'success');
+            mostrarFeedbackDialog('adminFeedbackMsg', `Código OTP de 6 dígitos enviado al usuario ${uid} vía ${dOtp.modo_entrega}.${codeTxt}`, 'success');
           } else {
             mostrarFeedbackDialog('adminFeedbackMsg', dOtp.message || 'No se pudo enviar el código OTP.', 'error');
           }
@@ -2936,14 +2961,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
             body: JSON.stringify({ estado: 'SUSPENDIDO', kyc_aprobado: false })
           });
-          mostrarFeedbackDialog('adminFeedbackMsg', `⏸️ Cuenta ${uid} suspendida temporalmente.`, 'success');
+          mostrarFeedbackDialog('adminFeedbackMsg', `Cuenta ${uid} suspendida temporalmente.`, 'success');
         } else if (action === 'block') {
           await fetch(`/api/v1/admin/users/${encodeURIComponent(uid)}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.authToken}` },
             body: JSON.stringify({ estado: 'BLOQUEADO', kyc_aprobado: false })
           });
-          mostrarFeedbackDialog('adminFeedbackMsg', `🚫 Cuenta ${uid} bloqueada.`, 'success');
+          mostrarFeedbackDialog('adminFeedbackMsg', `Cuenta ${uid} bloqueada.`, 'success');
         }
         await cargarUsuariosAdmin();
       });
@@ -2964,7 +2989,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (res.ok) {
         const g = await res.json();
         state.garantiaActiva = g;
-        elEscrowBadge.textContent = `💳 Garantía: S/. ${formatearNumero(g.monto)} (${g.estado})`;
+        elEscrowBadge.textContent = `Garantía: S/. ${formatearNumero(g.monto)} (${g.estado})`;
         document.getElementById('guaranteeStatusNote').innerHTML =
           `✓ <strong>Garantía Activa:</strong> Tienes S/. ${formatearNumero(g.monto)} reservados de forma reembolsable para ofertar en este bien.`;
       } else {
@@ -3027,7 +3052,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       actualizarCabeceraUsuario();
       await sincronizarGarantiaActivaBackend();
       stripeDialog.close();
-      mostrarToast(`💳 Garantía reembolsable RETENIDA (S/. ${formatearNumero(data.monto)}).`, 'success');
+      mostrarToast(`Garantía reembolsable RETENIDA (S/. ${formatearNumero(data.monto)}).`, 'success');
     } else {
       mostrarFeedbackDialog('stripeFeedbackMsg', `No se pudo confirmar: ${data.error || res.statusText}`, 'error');
     }
@@ -3149,7 +3174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const author = document.createElement('div');
     author.className = 'ai-msg-author';
-    author.textContent = rol === 'user' ? 'Tú' : (etiqueta || '✨ Asistente LiveBid');
+    author.textContent = rol === 'user' ? 'Tú' : (etiqueta || 'Asistente LiveBid');
 
     const body = document.createElement('div');
     body.className = 'ai-msg-text';
@@ -3196,8 +3221,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.respuesta) {
-        agregarMensajeChat('assistant', data.respuesta, data.modo_local ? '✨ Asistente LiveBid' : '✨ Google Gemini');
-        if (badge) badge.textContent = data.modo_local ? 'Guía Activa' : 'Gemini en Vivo';
+        agregarMensajeChat('assistant', data.respuesta, data.modo_local ? 'Asistente LiveBid' : 'Asistente LiveBid • Gemini');
+        if (badge) badge.textContent = data.modo_local ? 'En línea' : 'Gemini Activo';
         state.aiHistory.push({ rol: 'user', texto: mensaje }, { rol: 'assistant', texto: data.respuesta });
       } else {
         agregarMensajeChat('assistant', 'No pude procesar tu mensaje en este instante, intenta nuevamente.');
