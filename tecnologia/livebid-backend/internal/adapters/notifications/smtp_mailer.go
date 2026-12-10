@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ type SMTPConfig struct {
 	Username    string
 	Password    string
 	FromAddress string
+	FromName    string
 	AppDomain   string
 }
 
@@ -33,7 +35,21 @@ func NewSMTPMailer(cfg SMTPConfig) *SMTPMailer {
 		cfg.Port = "587"
 	}
 	cfg.Username = strings.TrimSpace(cfg.Username)
+	cfg.Password = strings.TrimSpace(cfg.Password)
+	if strings.Contains(strings.ToLower(cfg.Host), "gmail.com") {
+		cfg.Password = strings.ReplaceAll(cfg.Password, " ", "")
+	}
+	cfg.FromName = strings.TrimSpace(cfg.FromName)
+	if cfg.FromName == "" {
+		cfg.FromName = "LiveBid Oficial"
+	}
 	cfg.FromAddress = strings.TrimSpace(cfg.FromAddress)
+	if parsed, err := mail.ParseAddress(cfg.FromAddress); err == nil && parsed != nil {
+		cfg.FromAddress = strings.TrimSpace(parsed.Address)
+		if strings.TrimSpace(parsed.Name) != "" {
+			cfg.FromName = strings.TrimSpace(parsed.Name)
+		}
+	}
 	if cfg.FromAddress == "" {
 		if cfg.Username != "" && strings.Contains(cfg.Username, "@") {
 			cfg.FromAddress = cfg.Username
@@ -93,7 +109,7 @@ func (m *SMTPMailer) SendVerificationCode(ctx context.Context, toEmail, toName, 
 	)
 
 	msg := strings.Join([]string{
-		fmt.Sprintf("From: LiveBid Verificacion <%s>", m.cfg.FromAddress),
+		fmt.Sprintf("From: %s <%s>", m.cfg.FromName, m.cfg.FromAddress),
 		fmt.Sprintf("To: <%s>", toEmail),
 		fmt.Sprintf("Subject: %s", subject),
 		"MIME-Version: 1.0",
