@@ -218,6 +218,43 @@ func (r *CachedUserRepository) SaveAuthPolicy(ctx context.Context, policy domain
 	return policy, nil
 }
 
+func (r *CachedUserRepository) SavePasswordResetToken(ctx context.Context, userID, resetHash string, expiresAt time.Time) error {
+	if sec, ok := r.inner.(domain.UserSecurityRepository); ok {
+		if err := sec.SavePasswordResetToken(ctx, userID, resetHash, expiresAt); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) FindByPasswordResetHash(ctx context.Context, resetHash string) (*domain.User, error) {
+	if sec, ok := r.inner.(domain.UserSecurityRepository); ok {
+		return sec.FindByPasswordResetHash(ctx, resetHash)
+	}
+	return nil, domain.ErrUserNotFound
+}
+
+func (r *CachedUserRepository) ConsumePasswordResetAndSetPassword(ctx context.Context, userID, newPasswordHash string) error {
+	if sec, ok := r.inner.(domain.UserSecurityRepository); ok {
+		if err := sec.ConsumePasswordResetAndSetPassword(ctx, userID, newPasswordHash); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
+func (r *CachedUserRepository) SaveTwoFactorConfig(ctx context.Context, userID string, enabled bool, method domain.TwoFactorMethod, secret string) error {
+	if sec, ok := r.inner.(domain.UserSecurityRepository); ok {
+		if err := sec.SaveTwoFactorConfig(ctx, userID, enabled, method, secret); err != nil {
+			return err
+		}
+		r.Invalidate(userID)
+	}
+	return nil
+}
+
 func (r *CachedUserRepository) Invalidate(id string) {
 	r.invalidateLocal(id)
 	if r.redisClient != nil && id != "" {

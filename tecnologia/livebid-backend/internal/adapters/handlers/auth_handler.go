@@ -119,6 +119,33 @@ type updatePolicyRequest struct {
 	AutoActivateVerifiedSellers *bool `json:"auto_activate_verified_sellers,omitempty"`
 }
 
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type resetPasswordRequest struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"new_password"`
+}
+
+type verifyLogin2FARequest struct {
+	ChallengeToken string `json:"challenge_token"`
+	Code           string `json:"codigo"`
+}
+
+type setup2FARequest struct {
+	Method domain.TwoFactorMethod `json:"metodo"`
+}
+
+type enable2FARequest struct {
+	Method domain.TwoFactorMethod `json:"metodo"`
+	Code   string                 `json:"codigo"`
+}
+
+type disable2FARequest struct {
+	Password string `json:"password"`
+}
+
 type adminCreateUserRequest struct {
 	Name          string            `json:"name"`
 	Email         string            `json:"email"`
@@ -216,6 +243,103 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *AuthHandler) VerifyLogin2FA(w http.ResponseWriter, r *http.Request) {
+	var req verifyLogin2FARequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	response, err := h.auth.VerifyLogin2FA(r.Context(), req.ChallengeToken, req.Code)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req forgotPasswordRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	dispatch, err := h.auth.RequestPasswordReset(r.Context(), req.Email)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dispatch)
+}
+
+func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req resetPasswordRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.auth.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"actualizado": true,
+		"message":     "Tu contraseña ha sido actualizada correctamente. Ya puedes iniciar sesión.",
+	})
+}
+
+func (h *AuthHandler) Setup2FA(w http.ResponseWriter, r *http.Request) {
+	actor, ok := CurrentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	var req setup2FARequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	method := domain.TwoFactorMethod(strings.ToUpper(strings.TrimSpace(string(req.Method))))
+	view, err := h.auth.BeginTwoFactorSetup(r.Context(), actor.ID, method)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *AuthHandler) Enable2FA(w http.ResponseWriter, r *http.Request) {
+	actor, ok := CurrentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	var req enable2FARequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	method := domain.TwoFactorMethod(strings.ToUpper(strings.TrimSpace(string(req.Method))))
+	updated, err := h.auth.EnableTwoFactor(r.Context(), actor.ID, method, req.Code)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *AuthHandler) Disable2FA(w http.ResponseWriter, r *http.Request) {
+	actor, ok := CurrentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	var req disable2FARequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	updated, err := h.auth.DisableTwoFactor(r.Context(), actor.ID, req.Password)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -489,6 +613,21 @@ func writeAuthError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error":   "invalid_verification_code",
 			"message": "El código de 6 dígitos es incorrecto o expiró. Solicita un nuevo código e inténtalo otra vez.",
+		})
+	case errors.Is(err, domain.ErrInvalidResetToken):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid_reset_token",
+			"message": "El enlace de recuperación es inválido, ya fue utilizado o expiró. Solicita un nuevo enlace.",
+		})
+	case errors.Is(err, domain.ErrInvalidTwoFactorCode):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{
+			"error":   "invalid_2fa_code",
+			"message": "El código de verificación en dos pasos (2FA) es incorrecto o expiró.",
+		})
+	case errors.Is(err, domain.ErrTwoFactorNotSetup):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "two_factor_not_setup",
+			"message": "Inicia primero la configuración del método 2FA antes de confirmar el código.",
 		})
 	case errors.Is(err, domain.ErrInvalidUser), errors.Is(err, domain.ErrInvalidPassword),
 		errors.Is(err, domain.ErrInvalidRole), errors.Is(err, domain.ErrInvalidUserStatus):

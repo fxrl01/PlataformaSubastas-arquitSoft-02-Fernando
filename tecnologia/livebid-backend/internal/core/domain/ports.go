@@ -37,6 +37,12 @@ type EmailSenderPort interface {
 	ProviderSummary() string
 }
 
+// AccountRecoveryEmailPort extiende el despacho transaccional con enlaces de recuperación de contraseña y desafíos 2FA.
+type AccountRecoveryEmailPort interface {
+	SendPasswordResetLink(ctx context.Context, toEmail, toName, resetLink string) (deliveryMode string, err error)
+	SendTwoFactorCode(ctx context.Context, toEmail, toName, code string) (deliveryMode string, err error)
+}
+
 // AdminUpdateUserParams agrupa los campos editables integralmente por un Administrador sobre cualquier actor.
 type AdminUpdateUserParams struct {
 	Name          string
@@ -60,6 +66,14 @@ type UserGovernanceRepository interface {
 	DeleteUserWithoutHistory(ctx context.Context, userID string) error
 	GetAuthPolicy(ctx context.Context) (AuthGovernancePolicy, error)
 	SaveAuthPolicy(ctx context.Context, policy AuthGovernancePolicy) (AuthGovernancePolicy, error)
+}
+
+// UserSecurityRepository persiste tokens de recuperación de contraseña por enlace único y ajustes 2FA opcionales.
+type UserSecurityRepository interface {
+	SavePasswordResetToken(ctx context.Context, userID, resetHash string, expiresAt time.Time) error
+	FindByPasswordResetHash(ctx context.Context, resetHash string) (*User, error)
+	ConsumePasswordResetAndSetPassword(ctx context.Context, userID, newPasswordHash string) error
+	SaveTwoFactorConfig(ctx context.Context, userID string, enabled bool, method TwoFactorMethod, secret string) error
 }
 
 // SocialComment representa un comentario dentro de una publicación de la comunidad.

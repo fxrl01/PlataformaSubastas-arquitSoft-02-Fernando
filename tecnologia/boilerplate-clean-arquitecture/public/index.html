@@ -22,7 +22,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261209-v12">
+  <link rel="stylesheet" href="/styles.css?v=20261210-v13">
 </head>
 
 <body>
@@ -644,6 +644,70 @@
           </div>
         </form>
 
+        <!-- Tarjeta de Seguridad Opcional: Autenticación en Dos Pasos (2FA: App Autenticadora QR o Correo) -->
+        <div class="card security-2fa-card" id="profile2faCard">
+          <div class="feed-header">
+            <div>
+              <span class="section-eyebrow">SEGURIDAD OPCIONAL DE CUENTA</span>
+              <h3>Autenticación en Dos Pasos (2FA)</h3>
+            </div>
+            <span class="tier-pill" id="twoFactorStatusPill">Desactivado (Opcional)</span>
+          </div>
+
+          <p class="settings-desc" id="twoFactorDescText">
+            Inicia sesión para habilitar opcionalmente un segundo factor de seguridad mediante aplicación autenticadora (Google Authenticator / Authy) o código por correo.
+          </p>
+
+          <div class="twofa-choice-actions hidden" id="twoFactorInactiveActions">
+            <button type="button" class="btn-primary-action" id="btnStartSetupTotp">
+              Configurar App Autenticadora (QR)
+            </button>
+            <button type="button" class="btn-pill-quick" id="btnStartSetupEmail2fa">
+              Activar 2FA por Correo
+            </button>
+          </div>
+
+          <div class="twofa-setup-panel hidden" id="twoFactorSetupPanel">
+            <div class="totp-qr-panel hidden" id="totpQrWrap">
+              <img id="totpQrImg" class="totp-qr-img" src="" alt="Código QR para aplicación autenticadora" width="168" height="168">
+              <div class="totp-secret-meta">
+                <strong>Escanea el código QR con Google Authenticator o Authy</strong>
+                <span class="field-hint">Si no puedes usar la cámara, escribe esta llave manual en tu app:</span>
+                <code id="totpManualSecretCode" class="totp-secret-code">----</code>
+              </div>
+            </div>
+
+            <div id="setup2faAssistedBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
+              <span>Código 2FA local (sin SMTP real): <code id="setup2faAssistedValue">------</code></span>
+              <button type="button" class="btn-pill-quick" id="btnUseSetup2faAssisted">Autocompletar</button>
+            </div>
+
+            <form id="confirmEnable2faForm" class="twofa-confirm-row">
+              <input type="hidden" id="setup2faMethodHidden" value="TOTP">
+              <label for="setup2faCodeInput" id="setup2faCodeLabel">Ingresa el código de 6 dígitos generado para activar 2FA</label>
+              <div class="twofa-inline-controls">
+                <input type="text" id="setup2faCodeInput" inputmode="numeric" autocomplete="one-time-code"
+                  pattern="\d{6}" maxlength="6" placeholder="000000" required>
+                <button type="submit" class="btn-primary-action" id="btnConfirmEnable2fa">Confirmar y Activar 2FA</button>
+                <button type="button" class="btn-pill-quick" id="btnCancelSetup2fa">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="twofa-active-panel hidden" id="twoFactorActivePanel">
+            <form id="disable2faForm" class="twofa-confirm-row">
+              <label for="disable2faPwdInput">Para desactivar 2FA, confirma tu contraseña actual</label>
+              <div class="twofa-inline-controls">
+                <input type="password" id="disable2faPwdInput" autocomplete="current-password"
+                  placeholder="Ingresa tu contraseña actual" required>
+                <button type="submit" class="btn-table-act block" id="btnConfirmDisable2fa">Desactivar 2FA</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="profile2faFeedback" class="dialog-feedback hidden" role="status" aria-live="polite"></div>
+        </div>
+
         <div class="card watchlist-card">
           <div class="feed-header">
             <div>
@@ -782,6 +846,9 @@
         <div id="loginPasswordError" class="error-msg">
           Ingresa tu contraseña para continuar.
         </div>
+        <div class="auth-aux-row">
+          <button type="button" class="btn-text-subtle" id="btnForgotPasswordLink">¿Olvidaste tu contraseña?</button>
+        </div>
       </div>
 
       <div class="dialog-footer">
@@ -876,19 +943,22 @@
           <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
         </span>
         <p class="verify-step-lead">
-          Enviamos un código de verificación de 6 dígitos a <strong id="verifyTargetEmailLabel">tu correo</strong>.
+          Enviamos un enlace de confirmación y un código de 6 dígitos a <strong id="verifyTargetEmailLabel">tu correo</strong> (solo se solicita al crear tu cuenta).
         </p>
       </div>
 
       <div id="verifyAssistedCodeBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
-        <span>Código de prueba local (sin SMTP real): <code id="verifyAssistedCodeValue">------</code></span>
-        <button type="button" class="btn-pill-quick" id="btnUseAssistedCode">Autocompletar</button>
+        <span>Modo local (sin SMTP): <code id="verifyAssistedCodeValue">------</code></span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <a href="#" class="btn-pill-quick hidden" id="btnAssistedConfirmLink" style="text-decoration:none;">Confirmar con enlace (1 clic)</a>
+          <button type="button" class="btn-pill-quick" id="btnUseAssistedCode">Autocompletar</button>
+        </div>
       </div>
 
       <div class="form-group verify-otp-group">
         <label for="verifyOtpInput">Código de 6 dígitos</label>
         <p id="verifyOtpFormatHint" class="field-hint">
-          Revisa tu bandeja principal o Spam e ingresa el código para entrar.
+          Haz clic en el enlace de tu correo o ingresa aquí los 6 dígitos para entrar directamente.
         </p>
         <input type="text" id="verifyOtpInput" name="codigo" class="otp-single-input"
           inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done"
@@ -898,9 +968,112 @@
       <button type="submit" class="btn-gold-primary" id="btnSubmitVerifyOtp" style="width:100%;">Confirmar y Entrar</button>
 
       <div class="verify-secondary-links">
-        <button type="button" class="btn-text-subtle" id="btnResendOtp">Reenviar código</button>
+        <button type="button" class="btn-text-subtle" id="btnResendOtp">Reenviar correo</button>
         <span aria-hidden="true">•</span>
         <button type="button" class="btn-text-subtle" id="btnBackToRegister">Cambiar correo</button>
+      </div>
+    </form>
+
+    <!-- Recuperación de contraseña mediante enlace único (sin códigos) -->
+    <form id="forgotPasswordForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/forgot-password">
+      <p class="field-hint" style="font-size:0.83rem; line-height:1.45;">
+        Ingresa el correo de tu cuenta y te enviaremos un <strong>enlace único seguro</strong> para restablecer tu contraseña (sin códigos manuales).
+      </p>
+
+      <div class="form-group">
+        <label for="forgotEmailInput">Correo Electrónico Registrado</label>
+        <input type="email" id="forgotEmailInput" name="email" required placeholder="nombre@correo.com"
+          autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false"
+          enterkeyhint="done" data-error="forgotEmailError">
+        <div id="forgotEmailError" class="error-msg">
+          Ingresa un correo electrónico válido.
+        </div>
+      </div>
+
+      <div id="forgotAssistedLinkBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
+        <span>Enlace de recuperación generado (modo local sin SMTP):</span>
+        <a href="#" class="btn-pill-quick" id="btnOpenAssistedResetLink" style="text-decoration:none;">Abrir enlace de cambio de clave</a>
+      </div>
+
+      <button type="submit" class="btn-gold-primary" id="btnSubmitForgotPwd" style="width:100%;">Enviar Enlace de Recuperación</button>
+
+      <div class="verify-secondary-links">
+        <button type="button" class="btn-text-subtle" id="btnBackToLoginFromForgot">Volver a Iniciar Sesión</button>
+      </div>
+    </form>
+
+    <!-- Creación de nueva contraseña al abrir el enlace ?reset_token=... -->
+    <form id="resetPasswordForm" class="dialog-form hidden" method="POST" action="/api/v1/auth/reset-password">
+      <input type="hidden" id="resetTokenHidden" value="">
+
+      <p class="field-hint" style="font-size:0.83rem; line-height:1.45;">
+        Define tu nueva contraseña (mínimo 8 caracteres). Este enlace de seguridad se desactivará automáticamente al guardar.
+      </p>
+
+      <div class="form-group">
+        <label for="resetNewPassword">Nueva Contraseña</label>
+        <div class="pwd-input-wrap">
+          <input type="password" id="resetNewPassword" name="new_password" required minlength="8"
+            placeholder="Mínimo 8 caracteres" autocomplete="new-password" enterkeyhint="next"
+            data-error="resetNewPasswordError">
+          <button type="button" class="btn-pwd-toggle" data-toggle-pwd="resetNewPassword" aria-pressed="false"
+            aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div id="resetNewPasswordError" class="error-msg">
+          La nueva contraseña debe tener al menos 8 caracteres.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="resetConfirmPassword">Confirmar Nueva Contraseña</label>
+        <div class="pwd-input-wrap">
+          <input type="password" id="resetConfirmPassword" name="confirm_password" required minlength="8"
+            placeholder="Repite tu nueva contraseña" autocomplete="new-password" enterkeyhint="done"
+            data-error="resetConfirmPasswordError">
+          <button type="button" class="btn-pwd-toggle" data-toggle-pwd="resetConfirmPassword" aria-pressed="false"
+            aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div id="resetConfirmPasswordError" class="error-msg">
+          Repite la contraseña con al menos 8 caracteres.
+        </div>
+      </div>
+
+      <button type="submit" class="btn-gold-primary" id="btnSubmitResetPwd" style="width:100%;">Guardar Nueva Contraseña</button>
+    </form>
+
+    <!-- Desafío de Segundo Factor (2FA) al iniciar sesión (solo cuentas que activaron 2FA) -->
+    <form id="login2faForm" class="dialog-form verify-step-card hidden" method="POST" action="/api/v1/auth/login/2fa">
+      <input type="hidden" id="login2faChallengeToken" value="">
+
+      <div class="verify-step-intro">
+        <span class="verify-mail-badge" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </span>
+        <p class="verify-step-lead" id="login2faLeadText">
+          Ingresa el código de 6 dígitos de tu aplicación autenticadora.
+        </p>
+      </div>
+
+      <div id="login2faAssistedBanner" class="assisted-otp-banner hidden" role="status" aria-live="polite">
+        <span>Código 2FA local (sin SMTP): <code id="login2faAssistedValue">------</code></span>
+        <button type="button" class="btn-pill-quick" id="btnUse2faAssistedCode">Autocompletar</button>
+      </div>
+
+      <div class="form-group verify-otp-group">
+        <label for="login2faCodeInput">Código de seguridad (6 dígitos)</label>
+        <input type="text" id="login2faCodeInput" name="codigo" class="otp-single-input"
+          inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done"
+          pattern="\d{6}" maxlength="6" placeholder="000000" required>
+      </div>
+
+      <button type="submit" class="btn-gold-primary" id="btnSubmitLogin2fa" style="width:100%;">Verificar e Ingresar</button>
+
+      <div class="verify-secondary-links">
+        <button type="button" class="btn-text-subtle" id="btnCancelLogin2fa">Volver a Iniciar Sesión</button>
       </div>
     </form>
   </dialog>
@@ -1563,7 +1736,7 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=20261209-v12"></script>
+  <script src="/app.js?v=20261210-v13"></script>
 </body>
 
 </html>

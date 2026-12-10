@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,12 +19,14 @@ import (
 const emailOTPTTL = 15 * time.Minute
 
 type AuthService struct {
-	users         domain.UserRepository
-	hasher        domain.PasswordHasher
-	tokens        domain.TokenIssuer
-	refreshTokens domain.RefreshTokenStore
-	mailer        domain.EmailSenderPort
-	now           func() time.Time
+	users           domain.UserRepository
+	hasher          domain.PasswordHasher
+	tokens          domain.TokenIssuer
+	refreshTokens   domain.RefreshTokenStore
+	mailer          domain.EmailSenderPort
+	challengeSecret []byte
+	appOrigin       string
+	now             func() time.Time
 }
 
 type RegisterUserCmd struct {
@@ -49,13 +52,19 @@ type EmailVerificationDispatch struct {
 	RequiereVerificacion  bool   `json:"requiere_verificacion"`
 	AutoAccesoTrasValidar bool   `json:"auto_acceso_tras_validar"`
 	CodigoAsistido        string `json:"codigo_asistido,omitempty"`
+	EnlaceConfirmacion    string `json:"enlace_confirmacion,omitempty"`
 }
 
 type AuthResponse struct {
-	AccessToken  string    `json:"access_token"`
-	RefreshToken string    `json:"refresh_token,omitempty"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	User         UserView  `json:"user"`
+	AccessToken     string                 `json:"access_token,omitempty"`
+	RefreshToken    string                 `json:"refresh_token,omitempty"`
+	ExpiresAt       time.Time              `json:"expires_at,omitempty"`
+	User            UserView               `json:"user,omitempty"`
+	Requires2FA     bool                   `json:"requires_2fa,omitempty"`
+	TwoFactorMethod domain.TwoFactorMethod `json:"metodo_2fa,omitempty"`
+	ChallengeToken  string                 `json:"challenge_token,omitempty"`
+	Message         string                 `json:"mensaje,omitempty"`
+	CodigoAsistido  string                 `json:"codigo_asistido,omitempty"`
 }
 
 type VerifyEmailResult struct {
@@ -69,20 +78,22 @@ type VerifyEmailResult struct {
 }
 
 type UserView struct {
-	ID            string                     `json:"id"`
-	Name          string                     `json:"name"`
-	Email         string                     `json:"email"`
-	Role          domain.UserRole            `json:"role"`
-	RequestedRole domain.UserRole            `json:"requested_role,omitempty"`
-	Status        domain.UserStatus          `json:"status"`
-	EmailVerified bool                       `json:"email_verificado"`
-	KYCApproved   bool                       `json:"kyc_aprobado"`
-	DocumentID    string                     `json:"documento_identidad,omitempty"`
-	Phone         string                     `json:"telefono,omitempty"`
-	WalletAddress string                     `json:"wallet_address,omitempty"`
-	Bio           string                     `json:"bio,omitempty"`
-	CreatedAt     time.Time                  `json:"created_at,omitempty"`
-	Verification  *EmailVerificationDispatch `json:"verificacion_correo,omitempty"`
+	ID               string                     `json:"id"`
+	Name             string                     `json:"name"`
+	Email            string                     `json:"email"`
+	Role             domain.UserRole            `json:"role"`
+	RequestedRole    domain.UserRole            `json:"requested_role,omitempty"`
+	Status           domain.UserStatus          `json:"status"`
+	EmailVerified    bool                       `json:"email_verificado"`
+	TwoFactorEnabled bool                       `json:"two_factor_enabled"`
+	TwoFactorMethod  domain.TwoFactorMethod     `json:"two_factor_method,omitempty"`
+	KYCApproved      bool                       `json:"kyc_aprobado"`
+	DocumentID       string                     `json:"documento_identidad,omitempty"`
+	Phone            string                     `json:"telefono,omitempty"`
+	WalletAddress    string                     `json:"wallet_address,omitempty"`
+	Bio              string                     `json:"bio,omitempty"`
+	CreatedAt        time.Time                  `json:"created_at,omitempty"`
+	Verification     *EmailVerificationDispatch `json:"verificacion_correo,omitempty"`
 }
 
 type UpdateProfileCmd struct {
@@ -132,7 +143,39 @@ func NewAuthService(users domain.UserRepository, hasher domain.PasswordHasher, t
 	if len(refreshTokens) > 0 {
 		store = refreshTokens[0]
 	}
-	return &AuthService{users: users, hasher: hasher, tokens: tokens, refreshTokens: store, now: time.Now}
+	fallbackKey := make([]byte, 32)
+	_, _ = rand.Read(fallbackKey)
+	return &AuthService{
+		users:           users,
+		hasher:          hasher,
+		tokens:          tokens,
+		refreshTokens:   store,
+		challengeSecret: fallbackKey,
+		appOrigin:       "https://subastaslive.me",
+		now:             time.Now,
+	}
+}
+
+func (s *AuthService) WithChallengeSecret(secret string) *AuthService {
+	if trimmed := strings.TrimSpace(secret); trimmed != "" {
+		sum := sha256.Sum256([]byte("livebid:2fa:" + trimmed))
+		s.challengeSecret = sum[:]
+	}
+	return s
+}
+
+func (s *AuthService) WithAppOrigin(domainOrOrigin string) *AuthService {
+	d := strings.TrimSpace(domainOrOrigin)
+	if d != "" {
+		if strings.HasPrefix(d, "http://") || strings.HasPrefix(d, "https://") {
+			s.appOrigin = strings.TrimRight(d, "/")
+		} else if strings.HasPrefix(d, "localhost") || strings.HasPrefix(d, "127.0.0.1") {
+			s.appOrigin = "http://" + strings.TrimRight(d, "/")
+		} else {
+			s.appOrigin = "https://" + strings.TrimRight(d, "/")
+		}
+	}
+	return s
 }
 
 func (s *AuthService) WithEmailVerification(mailer domain.EmailSenderPort) *AuthService {
@@ -245,8 +288,10 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 
 			mode, sendErr := s.mailer.SendVerificationCode(ctx, user.Email, user.Name, otpCode)
 			assistCode := ""
+			confirmLink := ""
 			if !s.mailer.IsConfigured() {
 				assistCode = otpCode
+				confirmLink = fmt.Sprintf("/?verify_email=%s&code=%s", url.QueryEscape(user.Email), url.QueryEscape(otpCode))
 			} else if sendErr != nil {
 				mode = "SMTP_ERROR"
 			}
@@ -258,6 +303,7 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterUserCmd) (UserVi
 				RequiereVerificacion:  policy.RequireEmailVerification,
 				AutoAccesoTrasValidar: autoAccess,
 				CodigoAsistido:        assistCode,
+				EnlaceConfirmacion:    confirmLink,
 			}
 		}
 	}
@@ -420,8 +466,10 @@ func (s *AuthService) dispatchOTPForUser(ctx context.Context, user *domain.User,
 		(reqRole == domain.RoleSeller && policy.AutoActivateVerifiedSellers)
 
 	assistCode := ""
+	confirmLink := ""
 	if includeAdminAssistCode || s.mailer == nil || !s.mailer.IsConfigured() {
 		assistCode = otpCode
+		confirmLink = fmt.Sprintf("/?verify_email=%s&code=%s", url.QueryEscape(user.Email), url.QueryEscape(otpCode))
 	}
 
 	return EmailVerificationDispatch{
@@ -432,6 +480,7 @@ func (s *AuthService) dispatchOTPForUser(ctx context.Context, user *domain.User,
 		RequiereVerificacion:  policy.RequireEmailVerification,
 		AutoAccesoTrasValidar: autoAccess,
 		CodigoAsistido:        assistCode,
+		EnlaceConfirmacion:    confirmLink,
 	}, nil
 }
 
@@ -550,6 +599,10 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCmd) (AuthResponse, er
 		}
 	} else if user.Status != domain.UserActive {
 		return AuthResponse{}, domain.ErrInvalidCredentials
+	}
+
+	if user.TwoFactorEnabled && domain.IsValidTwoFactorMethod(user.TwoFactorMethod) {
+		return s.issueTwoFactorChallenge(ctx, user)
 	}
 
 	return s.issueAuthResponse(ctx, user)
@@ -986,18 +1039,20 @@ func (s *AuthService) createRefreshToken(ctx context.Context, userID string) (st
 
 func toUserView(user *domain.User) UserView {
 	return UserView{
-		ID:            user.ID,
-		Name:          user.Name,
-		Email:         user.Email,
-		Role:          user.Role,
-		RequestedRole: user.RequestedRole,
-		Status:        user.Status,
-		EmailVerified: user.EmailVerified,
-		KYCApproved:   user.KYCApproved,
-		DocumentID:    user.DocumentID,
-		Phone:         user.Phone,
-		WalletAddress: user.WalletAddress,
-		Bio:           user.Bio,
-		CreatedAt:     user.CreatedAt,
+		ID:               user.ID,
+		Name:             user.Name,
+		Email:            user.Email,
+		Role:             user.Role,
+		RequestedRole:    user.RequestedRole,
+		Status:           user.Status,
+		EmailVerified:    user.EmailVerified,
+		TwoFactorEnabled: user.TwoFactorEnabled,
+		TwoFactorMethod:  user.TwoFactorMethod,
+		KYCApproved:      user.KYCApproved,
+		DocumentID:       user.DocumentID,
+		Phone:            user.Phone,
+		WalletAddress:    user.WalletAddress,
+		Bio:              user.Bio,
+		CreatedAt:        user.CreatedAt,
 	}
 }

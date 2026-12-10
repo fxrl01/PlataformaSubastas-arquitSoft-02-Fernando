@@ -24,6 +24,8 @@ const userSelectColumns = `
 	SELECT id, nombre, email, password_hash, rol,
 		COALESCE(rol_solicitado, rol), estado,
 		COALESCE(email_verificado, false), COALESCE(email_otp_hash, ''), email_otp_expires_at,
+		COALESCE(password_reset_hash, ''), password_reset_expires_at,
+		COALESCE(two_factor_enabled, false), COALESCE(two_factor_method, ''), COALESCE(two_factor_secret, ''),
 		COALESCE(kyc_aprobado, false),
 		COALESCE(documento_identidad, ''), COALESCE(telefono, ''), COALESCE(wallet_address, ''),
 		COALESCE(bio, ''),
@@ -82,6 +84,7 @@ type rowScanner interface {
 
 func scanUser(row rowScanner) (*domain.User, error) {
 	user := &domain.User{}
+	var methodRaw string
 	err := row.Scan(
 		&user.ID,
 		&user.Name,
@@ -93,6 +96,11 @@ func scanUser(row rowScanner) (*domain.User, error) {
 		&user.EmailVerified,
 		&user.EmailOTPHash,
 		&user.EmailOTPExpiresAt,
+		&user.PasswordResetHash,
+		&user.PasswordResetExpiresAt,
+		&user.TwoFactorEnabled,
+		&methodRaw,
+		&user.TwoFactorSecret,
 		&user.KYCApproved,
 		&user.DocumentID,
 		&user.Phone,
@@ -101,6 +109,7 @@ func scanUser(row rowScanner) (*domain.User, error) {
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
+	user.TwoFactorMethod = domain.TwoFactorMethod(methodRaw)
 	return user, err
 }
 
@@ -112,15 +121,19 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *domain.User) er
 	const query = `
 		INSERT INTO usuarios
 			(id, nombre, email, password_hash, rol, rol_solicitado, estado,
-			 email_verificado, email_otp_hash, email_otp_expires_at, kyc_aprobado,
-			 documento_identidad, telefono, wallet_address, bio, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`
+			 email_verificado, email_otp_hash, email_otp_expires_at,
+			 password_reset_hash, password_reset_expires_at,
+			 two_factor_enabled, two_factor_method, two_factor_secret,
+			 kyc_aprobado, documento_identidad, telefono, wallet_address, bio, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`
 
 	_, err := r.pool.Exec(ctx, query,
 		user.ID, user.Name, user.Email, user.PasswordHash,
 		user.Role, requestedRole, user.Status,
-		user.EmailVerified, user.EmailOTPHash, user.EmailOTPExpiresAt, user.KYCApproved,
-		user.DocumentID, user.Phone, user.WalletAddress, user.Bio,
+		user.EmailVerified, user.EmailOTPHash, user.EmailOTPExpiresAt,
+		user.PasswordResetHash, user.PasswordResetExpiresAt,
+		user.TwoFactorEnabled, string(user.TwoFactorMethod), user.TwoFactorSecret,
+		user.KYCApproved, user.DocumentID, user.Phone, user.WalletAddress, user.Bio,
 		user.CreatedAt, user.UpdatedAt,
 	)
 	if err != nil {
@@ -331,4 +344,74 @@ func (r *PostgresUserRepository) SaveAuthPolicy(ctx context.Context, p domain.Au
 		return p, fmt.Errorf("save auth policy: %w", err)
 	}
 	return p, nil
+}
+
+func (r *PostgresUserRepository) SavePasswordResetToken(ctx context.Context, userID, resetHash string, expiresAt time.Time) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET password_reset_hash = $1, password_reset_expires_at = $2, updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $3`,
+		resetHash, expiresAt, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("save password reset token: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) FindByPasswordResetHash(ctx context.Context, resetHash string) (*domain.User, error) {
+	if resetHash == "" {
+		return nil, domain.ErrUserNotFound
+	}
+	query := userSelectColumns + ` WHERE password_reset_hash = $1`
+	user, err := scanUser(r.pool.QueryRow(ctx, query, resetHash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrUserNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user by password reset hash: %w", err)
+	}
+	return user, nil
+}
+
+func (r *PostgresUserRepository) ConsumePasswordResetAndSetPassword(ctx context.Context, userID, newPasswordHash string) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET password_hash = $1,
+		     password_reset_hash = '',
+		     password_reset_expires_at = NULL,
+		     email_verificado = TRUE,
+		     updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $2`,
+		newPasswordHash, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("consume password reset token: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) SaveTwoFactorConfig(ctx context.Context, userID string, enabled bool, method domain.TwoFactorMethod, secret string) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE usuarios
+		 SET two_factor_enabled = $1,
+		     two_factor_method = $2,
+		     two_factor_secret = $3,
+		     updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $4`,
+		enabled, string(method), secret, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("save two factor config: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
 }

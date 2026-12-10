@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS usuarios (
     email_verificado BOOLEAN NOT NULL DEFAULT FALSE,
     email_otp_hash VARCHAR(128) NOT NULL DEFAULT '',
     email_otp_expires_at TIMESTAMP WITH TIME ZONE,
+    password_reset_hash VARCHAR(128) NOT NULL DEFAULT '',
+    password_reset_expires_at TIMESTAMP WITH TIME ZONE,
+    two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    two_factor_method VARCHAR(20) NOT NULL DEFAULT '',
+    two_factor_secret VARCHAR(128) NOT NULL DEFAULT '',
     kyc_aprobado BOOLEAN DEFAULT FALSE,
     documento_identidad VARCHAR(64) DEFAULT '',
     telefono VARCHAR(40) DEFAULT '',
@@ -31,6 +36,12 @@ ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS estado VARCHAR(30) NOT NULL DEFAUL
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_verificado BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_otp_hash VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_otp_expires_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS password_reset_hash VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS password_reset_expires_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS two_factor_method VARCHAR(20) NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS two_factor_secret VARCHAR(128) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_usuarios_pwd_reset_hash ON usuarios(password_reset_hash) WHERE password_reset_hash <> '';
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS documento_identidad VARCHAR(64) DEFAULT '';
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS telefono VARCHAR(40) DEFAULT '';
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS wallet_address VARCHAR(120) DEFAULT '';

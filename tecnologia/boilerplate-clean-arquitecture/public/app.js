@@ -362,6 +362,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const assistantDrawerApi = inicializarDrawerAsistente();
 
+  const capturedUrlSecurityParams = (() => {
+    const p = new URLSearchParams(window.location.search);
+    const verifyEmail = p.get('verify_email') || '';
+    const verifyCode = p.get('code') || '';
+    const resetToken = p.get('reset_token') || '';
+    if (verifyEmail || resetToken) {
+      p.delete('verify_email');
+      p.delete('code');
+      p.delete('reset_token');
+      const cleanQuery = p.toString();
+      const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+    return { verifyEmail, verifyCode, resetToken };
+  })();
+
   actualizarCabeceraUsuario();
   await cargarCatalogoSubastas();
   await sincronizarEstadoInicial();
@@ -1723,6 +1739,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (authActionBtn) authActionBtn.textContent = 'Iniciar Sesión / Crear Cuenta';
     }
 
+    renderizarSeccion2FAPerfil();
+
     const watchGrid = document.getElementById('profileWatchlistGrid');
     if (watchGrid) {
       watchGrid.innerHTML = '';
@@ -1830,12 +1848,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   function mostrarCodigoAsistidoUI(dispatchInfo) {
     const banner = document.getElementById('verifyAssistedCodeBanner');
     const codeEl = document.getElementById('verifyAssistedCodeValue');
+    const linkEl = document.getElementById('btnAssistedConfirmLink');
     if (!banner || !codeEl) return;
     if (dispatchInfo?.codigo_asistido) {
       codeEl.textContent = dispatchInfo.codigo_asistido;
+      if (linkEl) {
+        if (dispatchInfo.enlace_confirmacion) {
+          linkEl.href = dispatchInfo.enlace_confirmacion;
+          linkEl.classList.remove('hidden');
+        } else {
+          linkEl.classList.add('hidden');
+        }
+      }
       banner.classList.remove('hidden');
     } else {
       codeEl.textContent = '------';
+      linkEl?.classList.add('hidden');
       banner.classList.add('hidden');
     }
   }
@@ -1851,11 +1879,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function cambiarTabAuth(tab, modoVendedor = false, keepFeedback = false) {
-    const isVerifyStep = tab === 'verify';
-    document.getElementById('authTabsBar')?.classList.toggle('hidden', isVerifyStep);
+    const isSubFlow = ['verify', 'forgot', 'reset', '2fa'].includes(tab);
+    document.getElementById('authTabsBar')?.classList.toggle('hidden', isSubFlow);
     const titleEl = document.getElementById('authDialogTitle');
     if (titleEl) {
-      titleEl.textContent = isVerifyStep ? 'Confirma tu correo electrónico' : 'Ingresa o Crea tu Cuenta';
+      const titles = {
+        verify: 'Confirma tu correo electrónico',
+        forgot: 'Recuperar contraseña',
+        reset: 'Crear nueva contraseña',
+        '2fa': 'Verificación en dos pasos (2FA)'
+      };
+      titleEl.textContent = titles[tab] || 'Ingresa o Crea tu Cuenta';
     }
 
     document.querySelectorAll('[data-auth-tab]').forEach((b) => {
@@ -1863,7 +1897,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     document.getElementById('loginForm')?.classList.toggle('hidden', tab !== 'login');
     document.getElementById('registerForm')?.classList.toggle('hidden', tab !== 'register');
-    document.getElementById('verifyEmailForm')?.classList.toggle('hidden', !isVerifyStep);
+    document.getElementById('verifyEmailForm')?.classList.toggle('hidden', tab !== 'verify');
+    document.getElementById('forgotPasswordForm')?.classList.toggle('hidden', tab !== 'forgot');
+    document.getElementById('resetPasswordForm')?.classList.toggle('hidden', tab !== 'reset');
+    document.getElementById('login2faForm')?.classList.toggle('hidden', tab !== '2fa');
     document.getElementById('sellerOnboardingBanner')?.classList.toggle('hidden', !modoVendedor);
     if (!keepFeedback) {
       document.getElementById('authFeedbackMsg')?.classList.add('hidden');
@@ -1871,7 +1908,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (modoVendedor) {
       document.getElementById('regRole').value = 'VENDEDOR';
     }
-    if (isVerifyStep) {
+    if (tab === 'verify') {
       startWebOtpListener();
     } else {
       stopWebOtpListener();
@@ -1980,10 +2017,353 @@ document.addEventListener('DOMContentLoaded', async () => {
       );
       return;
     }
+
+    if (data.requires_2fa && data.challenge_token) {
+      document.getElementById('login2faChallengeToken').value = data.challenge_token;
+      const lead = document.getElementById('login2faLeadText');
+      if (lead) {
+        lead.textContent = data.mensaje || 'Ingresa el código de 6 dígitos de tu segundo factor de seguridad.';
+      }
+      const assistBanner = document.getElementById('login2faAssistedBanner');
+      const assistVal = document.getElementById('login2faAssistedValue');
+      if (assistBanner && assistVal) {
+        if (data.codigo_asistido) {
+          assistVal.textContent = data.codigo_asistido;
+          assistBanner.classList.remove('hidden');
+        } else {
+          assistVal.textContent = '------';
+          assistBanner.classList.add('hidden');
+        }
+      }
+      document.getElementById('login2faCodeInput').value = '';
+      cambiarTabAuth('2fa', false);
+      document.getElementById('login2faCodeInput')?.focus();
+      return;
+    }
+
     guardarSesion(data.access_token, data.user);
     mostrarFeedbackDialog('authFeedbackMsg', `¡Bienvenido, ${data.user.name}!`, 'success');
     mostrarToast(`Sesión iniciada como ${data.user.name}.`, 'success');
     setTimeout(() => authDialog.close(), 400);
+  });
+
+  // Desafío 2FA en Login, Recuperación por Link y Gestión Opcional 2FA en Mi Perfil
+  document.getElementById('btnUse2faAssistedCode')?.addEventListener('click', () => {
+    const code = document.getElementById('login2faAssistedValue')?.textContent?.trim() || '';
+    if (/^\d{6}$/.test(code)) {
+      const inp = document.getElementById('login2faCodeInput');
+      inp.value = code;
+      inp.focus();
+    }
+  });
+
+  document.getElementById('btnCancelLogin2fa')?.addEventListener('click', () => {
+    document.getElementById('login2faChallengeToken').value = '';
+    cambiarTabAuth('login', false);
+  });
+
+  document.getElementById('login2faForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const challengeToken = document.getElementById('login2faChallengeToken').value.trim();
+    const codigo = document.getElementById('login2faCodeInput').value.trim();
+    const res = await fetch('/api/v1/auth/login/2fa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge_token: challengeToken, codigo })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('authFeedbackMsg', data.message || 'Código 2FA inválido o expirado.', 'error');
+      return;
+    }
+    document.getElementById('login2faChallengeToken').value = '';
+    document.getElementById('login2faCodeInput').value = '';
+    guardarSesion(data.access_token, data.user);
+    mostrarFeedbackDialog('authFeedbackMsg', `✓ Identidad verificada en dos pasos. Bienvenido, ${data.user.name}.`, 'success');
+    mostrarToast(`Sesión iniciada con protección 2FA como ${data.user.name}.`, 'success');
+    setTimeout(() => authDialog.close(), 350);
+  });
+
+  document.getElementById('btnForgotPasswordLink')?.addEventListener('click', () => {
+    const currentEmail = document.getElementById('loginEmail')?.value.trim() || '';
+    if (currentEmail) document.getElementById('forgotEmailInput').value = currentEmail;
+    document.getElementById('forgotAssistedLinkBanner')?.classList.add('hidden');
+    cambiarTabAuth('forgot', false);
+    document.getElementById('forgotEmailInput')?.focus();
+  });
+
+  document.getElementById('btnBackToLoginFromForgot')?.addEventListener('click', () => {
+    cambiarTabAuth('login', false);
+  });
+
+  document.getElementById('forgotPasswordForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('forgotEmailInput').value.trim();
+    const res = await fetch('/api/v1/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('authFeedbackMsg', data.message || 'Verifica el correo ingresado.', 'error');
+      return;
+    }
+    const assistBanner = document.getElementById('forgotAssistedLinkBanner');
+    const assistLink = document.getElementById('btnOpenAssistedResetLink');
+    if (assistBanner && assistLink) {
+      if (data.enlace_asistido) {
+        assistLink.href = data.enlace_asistido;
+        assistBanner.classList.remove('hidden');
+      } else {
+        assistBanner.classList.add('hidden');
+      }
+    }
+    mostrarFeedbackDialog(
+      'authFeedbackMsg',
+      data.mensaje || 'Si el correo está registrado, enviamos un enlace seguro para cambiar tu contraseña.',
+      'success'
+    );
+  });
+
+  document.getElementById('btnOpenAssistedResetLink')?.addEventListener('click', (e) => {
+    const href = e.currentTarget.getAttribute('href') || '';
+    try {
+      const u = new URL(href, window.location.origin);
+      const tok = u.searchParams.get('reset_token');
+      if (tok) {
+        e.preventDefault();
+        document.getElementById('resetTokenHidden').value = tok;
+        document.getElementById('resetNewPassword').value = '';
+        document.getElementById('resetConfirmPassword').value = '';
+        cambiarTabAuth('reset', false);
+        document.getElementById('resetNewPassword')?.focus();
+      }
+    } catch (_) {}
+  });
+
+  document.getElementById('resetPasswordForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = document.getElementById('resetTokenHidden').value.trim();
+    const newPassword = document.getElementById('resetNewPassword').value;
+    const confirmPassword = document.getElementById('resetConfirmPassword').value;
+    if (newPassword !== confirmPassword) {
+      mostrarFeedbackDialog('authFeedbackMsg', 'Las contraseñas no coinciden. Verifícalas antes de guardar.', 'error');
+      return;
+    }
+    const res = await fetch('/api/v1/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, new_password: newPassword })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('authFeedbackMsg', data.message || 'El enlace de recuperación es inválido o expiró.', 'error');
+      return;
+    }
+    document.getElementById('resetTokenHidden').value = '';
+    e.target.reset();
+    cambiarTabAuth('login', false, true);
+    mostrarFeedbackDialog(
+      'authFeedbackMsg',
+      data.message || '✓ Tu contraseña ha sido actualizada correctamente. Ya puedes iniciar sesión.',
+      'success'
+    );
+    mostrarToast('Contraseña actualizada con éxito.', 'success');
+  });
+
+  async function procesarEnlacesSeguridadEnURL() {
+    const { verifyEmail, verifyCode, resetToken } = capturedUrlSecurityParams;
+    if (!verifyEmail && !resetToken) return;
+
+    if (resetToken) {
+      document.getElementById('resetTokenHidden').value = resetToken;
+      document.getElementById('resetNewPassword').value = '';
+      document.getElementById('resetConfirmPassword').value = '';
+      cambiarTabAuth('reset', false);
+      authDialog?.showModal();
+      document.getElementById('resetNewPassword')?.focus();
+      return;
+    }
+
+    if (verifyEmail && verifyCode) {
+      try {
+        const res = await fetch('/api/v1/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: verifyEmail, codigo: verifyCode })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.acceso_inmediato && data.access_token && data.user) {
+          guardarSesion(data.access_token, data.user);
+          mostrarToast(`Correo confirmado. Sesión iniciada como ${data.user.name} (${data.user.role}).`, 'success');
+          return;
+        }
+        cambiarTabAuth('login', false, true);
+        document.getElementById('loginEmail').value = verifyEmail;
+        authDialog?.showModal();
+        if (res.ok) {
+          mostrarFeedbackDialog(
+            'authFeedbackMsg',
+            `✓ Correo ${verifyEmail} confirmado con éxito. Tu cuenta está lista para aprobación KYC o inicio de sesión.`,
+            'success'
+          );
+        } else {
+          mostrarFeedbackDialog(
+            'authFeedbackMsg',
+            data.message || 'El enlace de confirmación ya fue utilizado o expiró.',
+            'error'
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
+  function renderizarSeccion2FAPerfil() {
+    const autenticado = Boolean(state.authToken && state.usuarioActual);
+    const pill = document.getElementById('twoFactorStatusPill');
+    const desc = document.getElementById('twoFactorDescText');
+    const inactiveBox = document.getElementById('twoFactorInactiveActions');
+    const setupBox = document.getElementById('twoFactorSetupPanel');
+    const activeBox = document.getElementById('twoFactorActivePanel');
+    if (!pill || !desc || !inactiveBox || !setupBox || !activeBox) return;
+
+    if (!autenticado) {
+      pill.className = 'tier-pill';
+      pill.textContent = 'Inicia sesión';
+      desc.textContent = 'Inicia sesión en tu cuenta para activar opcionalmente la autenticación en dos pasos (2FA).';
+      inactiveBox.classList.add('hidden');
+      setupBox.classList.add('hidden');
+      activeBox.classList.add('hidden');
+      return;
+    }
+
+    const enabled = Boolean(state.usuarioActual.two_factor_enabled);
+    const method = state.usuarioActual.two_factor_method || '';
+    if (enabled) {
+      const methodLabel = method === 'TOTP' ? 'App Autenticadora (QR)' : 'Correo Electrónico';
+      pill.className = 'kyc-pill-ok';
+      pill.textContent = `2FA Activo • ${methodLabel}`;
+      desc.textContent = `Tu cuenta está protegida con verificación en dos pasos mediante ${methodLabel} en cada inicio de sesión.`;
+      inactiveBox.classList.add('hidden');
+      setupBox.classList.add('hidden');
+      activeBox.classList.remove('hidden');
+    } else {
+      pill.className = 'tier-pill';
+      pill.textContent = 'Desactivado (Opcional)';
+      desc.textContent = 'Activa opcionalmente un segundo factor al iniciar sesión eligiendo entre App Autenticadora (Google Authenticator / Authy) o código por correo.';
+      inactiveBox.classList.remove('hidden');
+      activeBox.classList.add('hidden');
+    }
+  }
+
+  async function iniciarConfiguracion2FAPerfil(metodo) {
+    if (!state.authToken) return;
+    document.getElementById('profile2faFeedback')?.classList.add('hidden');
+    const res = await fetch('/api/v1/auth/2fa/setup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.authToken}`
+      },
+      body: JSON.stringify({ metodo })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('profile2faFeedback', data.message || 'No se pudo iniciar la configuración 2FA.', 'error');
+      return;
+    }
+
+    document.getElementById('setup2faMethodHidden').value = metodo;
+    document.getElementById('setup2faCodeInput').value = '';
+    document.getElementById('twoFactorInactiveActions')?.classList.add('hidden');
+    document.getElementById('twoFactorSetupPanel')?.classList.remove('hidden');
+
+    const qrWrap = document.getElementById('totpQrWrap');
+    const assistBanner = document.getElementById('setup2faAssistedBanner');
+    const codeLabel = document.getElementById('setup2faCodeLabel');
+
+    if (metodo === 'TOTP') {
+      document.getElementById('totpQrImg').src = data.qr_svg_data_url || '';
+      document.getElementById('totpManualSecretCode').textContent = data.secret_manual || '';
+      qrWrap?.classList.remove('hidden');
+      assistBanner?.classList.add('hidden');
+      if (codeLabel) codeLabel.textContent = 'Ingresa el código de 6 dígitos que muestra tu aplicación autenticadora';
+    } else {
+      qrWrap?.classList.add('hidden');
+      if (codeLabel) codeLabel.textContent = 'Ingresa el código de 6 dígitos enviado a tu correo electrónico';
+      if (data.codigo_asistido) {
+        document.getElementById('setup2faAssistedValue').textContent = data.codigo_asistido;
+        assistBanner?.classList.remove('hidden');
+      } else {
+        assistBanner?.classList.add('hidden');
+      }
+    }
+    document.getElementById('setup2faCodeInput')?.focus();
+  }
+
+  document.getElementById('btnStartSetupTotp')?.addEventListener('click', () => iniciarConfiguracion2FAPerfil('TOTP'));
+  document.getElementById('btnStartSetupEmail2fa')?.addEventListener('click', () => iniciarConfiguracion2FAPerfil('EMAIL'));
+
+  document.getElementById('btnCancelSetup2fa')?.addEventListener('click', () => {
+    document.getElementById('twoFactorSetupPanel')?.classList.add('hidden');
+    renderizarSeccion2FAPerfil();
+  });
+
+  document.getElementById('btnUseSetup2faAssisted')?.addEventListener('click', () => {
+    const code = document.getElementById('setup2faAssistedValue')?.textContent?.trim() || '';
+    if (/^\d{6}$/.test(code)) {
+      const inp = document.getElementById('setup2faCodeInput');
+      inp.value = code;
+      inp.focus();
+    }
+  });
+
+  document.getElementById('confirmEnable2faForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const metodo = document.getElementById('setup2faMethodHidden').value;
+    const codigo = document.getElementById('setup2faCodeInput').value.trim();
+    const res = await fetch('/api/v1/auth/2fa/enable', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.authToken}`
+      },
+      body: JSON.stringify({ metodo, codigo })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('profile2faFeedback', data.message || 'El código de 6 dígitos es inválido.', 'error');
+      return;
+    }
+    state.usuarioActual = data;
+    localStorage.setItem('livebid_user', JSON.stringify(data));
+    document.getElementById('twoFactorSetupPanel')?.classList.add('hidden');
+    renderizarSeccion2FAPerfil();
+    mostrarFeedbackDialog('profile2faFeedback', `✓ Protección 2FA (${metodo}) activada en tu cuenta.`, 'success');
+  });
+
+  document.getElementById('disable2faForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const password = document.getElementById('disable2faPwdInput').value;
+    const res = await fetch('/api/v1/auth/2fa/disable', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.authToken}`
+      },
+      body: JSON.stringify({ password })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mostrarFeedbackDialog('profile2faFeedback', data.message || 'Contraseña incorrecta; no se desactivó 2FA.', 'error');
+      return;
+    }
+    document.getElementById('disable2faPwdInput').value = '';
+    state.usuarioActual = data;
+    localStorage.setItem('livebid_user', JSON.stringify(data));
+    renderizarSeccion2FAPerfil();
+    mostrarFeedbackDialog('profile2faFeedback', 'Autenticación en dos pasos (2FA) desactivada.', 'success');
   });
 
   document.getElementById('registerForm').addEventListener('submit', async (e) => {
@@ -3327,4 +3707,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       elFeedbackToast.classList.add('hidden');
     }, 4500);
   }
+
+  await procesarEnlacesSeguridadEnURL();
 });

@@ -143,7 +143,9 @@ func main() {
 		security.NewBcryptHasher(12),
 		jwtIssuer,
 		persistence.NewPostgresRefreshTokenStore(pool),
-	).WithEmailVerification(smtpMailer)
+	).WithEmailVerification(smtpMailer).
+		WithChallengeSecret(os.Getenv("JWT_SECRET")).
+		WithAppOrigin(envStr("PUBLIC_APP_DOMAIN", "subastaslive.me"))
 	appEnv := strings.ToLower(strings.TrimSpace(envStr("APP_ENV", "development")))
 	adminEmail := envStr("ADMIN_BOOTSTRAP_EMAIL", "admin@livebid.pe")
 	adminPass := envStr("ADMIN_BOOTSTRAP_PASSWORD", "AdminLiveBid2026!")
@@ -225,14 +227,20 @@ func main() {
 		handlers.RegisterSwaggerRoutes(mux)
 	}
 
-	// Autenticación, Verificación de Correo OTP y Perfil (protegidos con Rate Limiter contra fuerza bruta)
+	// Autenticación, Verificación de Correo OTP, Recuperación por Enlace, 2FA Opcional y Perfil
 	mux.HandleFunc("POST /api/v1/auth/register", authLimiter.Wrap(authHandler.Register))
 	mux.HandleFunc("POST /api/v1/auth/verify-email", authLimiter.Wrap(authHandler.VerifyEmail))
 	mux.HandleFunc("POST /api/v1/auth/resend-verification", authLimiter.Wrap(authHandler.ResendVerification))
+	mux.HandleFunc("POST /api/v1/auth/forgot-password", authLimiter.Wrap(authHandler.ForgotPassword))
+	mux.HandleFunc("POST /api/v1/auth/reset-password", authLimiter.Wrap(authHandler.ResetPassword))
 	mux.HandleFunc("POST /api/v1/auth/login", authLimiter.Wrap(authHandler.Login))
+	mux.HandleFunc("POST /api/v1/auth/login/2fa", authLimiter.Wrap(authHandler.VerifyLogin2FA))
 	mux.HandleFunc("POST /api/v1/auth/refresh", authLimiter.Wrap(authHandler.Refresh))
 	mux.Handle("GET /api/v1/auth/me", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.Me)))
 	mux.Handle("PATCH /api/v1/auth/me", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.UpdateMe)))
+	mux.Handle("POST /api/v1/auth/2fa/setup", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.Setup2FA)))
+	mux.Handle("POST /api/v1/auth/2fa/enable", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.Enable2FA)))
+	mux.Handle("POST /api/v1/auth/2fa/disable", handlers.RequireAuth(jwtIssuer, userRepository, http.HandlerFunc(authHandler.Disable2FA)))
 
 	// Muro Social Abierto y Vitrina Pública Sanitizada de Vendedores
 	mux.HandleFunc("GET /api/v1/social/posts", socialHandler.ListPosts)

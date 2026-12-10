@@ -1,6 +1,32 @@
 // @ts-check
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+
+function computeTotpFromBase32(secretRaw) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = String(secretRaw || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = '';
+  for (const ch of clean) {
+    bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+  }
+  const bytes = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) {
+    bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  }
+  const key = Buffer.from(bytes);
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const bin =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(bin % 1000000).padStart(6, '0');
+}
 const { test, expect } = require('@playwright/test');
 
 function resolveAdminCredentials() {
@@ -464,6 +490,122 @@ test.describe('LiveBid — E2E Real sobre Cluster Nginx + 2 Réplicas Go + PgBou
     } finally {
       await userCtx.close();
       await adminCtx.close();
+    }
+  });
+
+  test('Flujo comercial estándar: confirmación en 1 clic por link, "Olvidé mi contraseña" por enlace y 2FA opcional (QR TOTP)', async ({ browser, request }) => {
+    const suffix = Date.now();
+    const userEmail = `comercial.2fa.${suffix}@livebid.pe`;
+    const initialPwd = 'ClaveInicial!2026';
+    const resetPwd = 'ClaveRecuperada!2026';
+
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+
+    try {
+      // 1. Registrar cuenta nueva y confirmar correo mediante enlace directo de 1 clic (/?verify_email=...&code=...)
+      await page.goto('/');
+      await page.locator('#btnOpenAuthModal').click();
+      await page.locator('[data-auth-tab="register"]').click();
+      await page.locator('#regName').fill('Postor Comercial 2FA');
+      await page.locator('#regEmail').fill(userEmail);
+      await page.locator('#regPassword').fill(initialPwd);
+      await page.locator('#regRole').selectOption('POSTOR');
+      await page.locator('#regDoc').fill('DNI 48997766');
+      await page.locator('#regPhone').fill('+51 988 777 666');
+      await page.locator('#registerForm button[type="submit"]').click();
+
+      await expect(page.locator('#verifyEmailForm')).toBeVisible({ timeout: 10_000 });
+
+      let confirmLinkHref = '';
+      const hasDirectLink = await page.locator('#btnAssistedConfirmLink').isVisible().catch(() => false);
+      if (hasDirectLink) {
+        confirmLinkHref = (await page.locator('#btnAssistedConfirmLink').getAttribute('href')) || '';
+      } else {
+        const admLogin = await request.post('/api/v1/auth/login', {
+          data: { email: ADMIN_CREDS.email, password: ADMIN_CREDS.password }
+        });
+        const { access_token: admTok } = await admLogin.json();
+        const usersResp = await request.get('/api/v1/admin/users', {
+          headers: { Authorization: `Bearer ${admTok}` }
+        });
+        const target = (await usersResp.json()).find((u) => u.email === userEmail);
+        const otpResp = await request.post(`/api/v1/admin/users/${target.id}/send-verification`, {
+          headers: { Authorization: `Bearer ${admTok}` }
+        });
+        const dOtp = await otpResp.json();
+        confirmLinkHref = dOtp.enlace_confirmacion || `/?verify_email=${encodeURIComponent(userEmail)}&code=${dOtp.codigo_asistido}`;
+      }
+
+      await page.goto(confirmLinkHref);
+      await expect(page.locator('#navUserName')).toHaveText('Postor Comercial 2FA', { timeout: 10_000 });
+      expect(page.url()).not.toContain('code=');
+
+      // 2. En Mi Perfil activar opcionalmente 2FA con App Autenticadora (QR SVG local + TOTP RFC 6238)
+      await page.locator('[data-nav-view="perfil"]').click();
+      await expect(page.locator('#profile2faCard')).toBeVisible();
+      await expect(page.locator('#twoFactorStatusPill')).toContainText('Desactivado');
+
+      await page.locator('#btnStartSetupTotp').click();
+      await expect(page.locator('#twoFactorSetupPanel')).toBeVisible({ timeout: 10_000 });
+      const qrSrc = (await page.locator('#totpQrImg').getAttribute('src')) || '';
+      expect(qrSrc).toMatch(/^data:image\/svg\+xml;base64,/);
+
+      const manualSecret = ((await page.locator('#totpManualSecretCode').textContent()) || '').trim();
+      expect(manualSecret.length).toBeGreaterThan(20);
+
+      await page.locator('#setup2faCodeInput').fill(computeTotpFromBase32(manualSecret));
+      await page.locator('#btnConfirmEnable2fa').click();
+      await expect(page.locator('#twoFactorStatusPill')).toContainText('2FA Activo • App Autenticadora (QR)', { timeout: 10_000 });
+
+      // 3. Cerrar sesión, probar "¿Olvidaste tu contraseña?" por enlace único (sin código) si está en modo local, e iniciar sesión con desafío 2FA
+      await page.locator('#btnLogoutUser').click();
+      await expect(page.locator('#navUserName')).toHaveText('Visitante');
+
+      await page.locator('#btnOpenAuthModal').click();
+      await page.locator('#btnForgotPasswordLink').click();
+      await expect(page.locator('#forgotPasswordForm')).toBeVisible();
+      await page.locator('#forgotEmailInput').fill(userEmail);
+      await page.locator('#btnSubmitForgotPwd').click();
+      await expect(page.locator('#authFeedbackMsg')).toContainText('enlace seguro', { timeout: 10_000 });
+
+      let activePwd = initialPwd;
+      const hasResetLink = await page.locator('#forgotAssistedLinkBanner').isVisible().catch(() => false);
+      if (hasResetLink) {
+        const resetHref = (await page.locator('#btnOpenAssistedResetLink').getAttribute('href')) || '';
+        expect(resetHref).toContain('reset_token=');
+        await page.goto(resetHref);
+        await expect(page.locator('#resetPasswordForm')).toBeVisible({ timeout: 10_000 });
+        expect(page.url()).not.toContain('reset_token=');
+
+        await page.locator('#resetNewPassword').fill(resetPwd);
+        await page.locator('#resetConfirmPassword').fill(resetPwd);
+        await page.locator('#btnSubmitResetPwd').click();
+        await expect(page.locator('#authFeedbackMsg')).toContainText('actualizada correctamente', { timeout: 10_000 });
+        activePwd = resetPwd;
+      } else {
+        await page.locator('#btnBackToLoginFromForgot').click();
+      }
+
+      // 4. Iniciar sesión -> interceptado por desafío 2FA -> ingresar TOTP -> sesión activa -> desactivar 2FA con contraseña
+      await page.locator('#loginEmail').fill(userEmail);
+      await page.locator('#loginPassword').fill(activePwd);
+      await page.locator('#loginForm button[type="submit"]').click();
+
+      await expect(page.locator('#login2faForm')).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator('#navUserName')).toHaveText('Visitante');
+
+      await page.locator('#login2faCodeInput').fill(computeTotpFromBase32(manualSecret));
+      await page.locator('#btnSubmitLogin2fa').click();
+
+      await expect(page.locator('#navUserName')).toHaveText('Postor Comercial 2FA', { timeout: 10_000 });
+
+      await page.locator('[data-nav-view="perfil"]').click();
+      await page.locator('#disable2faPwdInput').fill(activePwd);
+      await page.locator('#btnConfirmDisable2fa').click();
+      await expect(page.locator('#twoFactorStatusPill')).toContainText('Desactivado', { timeout: 10_000 });
+    } finally {
+      await ctx.close();
     }
   });
 });

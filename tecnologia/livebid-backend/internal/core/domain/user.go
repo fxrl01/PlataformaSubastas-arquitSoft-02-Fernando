@@ -40,6 +40,18 @@ const (
 	UserBlocked   UserStatus = "BLOQUEADO"
 )
 
+type TwoFactorMethod string
+
+const (
+	TwoFactorNone  TwoFactorMethod = ""
+	TwoFactorTOTP  TwoFactorMethod = "TOTP"
+	TwoFactorEmail TwoFactorMethod = "EMAIL"
+)
+
+func IsValidTwoFactorMethod(m TwoFactorMethod) bool {
+	return m == TwoFactorTOTP || m == TwoFactorEmail
+}
+
 func IsValidUserStatus(status UserStatus) bool {
 	switch status {
 	case UserPending, UserActive, UserSuspended, UserBlocked:
@@ -66,6 +78,9 @@ var (
 	ErrUserHasActivity            = errors.New("domain: el usuario posee historial de pujas, garantías o subastas")
 	ErrCannotDeleteProtectedAdmin = errors.New("domain: cuenta administrativa protegida contra baja o degradación")
 	ErrRefreshTokenInvalid        = errors.New("domain: refresh token inválido")
+	ErrInvalidResetToken          = errors.New("domain: enlace de recuperación inválido o expirado")
+	ErrInvalidTwoFactorCode       = errors.New("domain: código de seguridad 2FA inválido o expirado")
+	ErrTwoFactorNotSetup          = errors.New("domain: inicia primero la configuración de 2FA antes de confirmar")
 )
 
 var disposableEmailDomains = map[string]struct{}{
@@ -142,23 +157,28 @@ func DefaultAuthGovernancePolicy() AuthGovernancePolicy {
 }
 
 type User struct {
-	ID                string
-	Name              string
-	Email             string
-	PasswordHash      string
-	Role              UserRole
-	RequestedRole     UserRole
-	Status            UserStatus
-	EmailVerified     bool
-	EmailOTPHash      string
-	EmailOTPExpiresAt *time.Time
-	KYCApproved       bool
-	DocumentID        string
-	Phone             string
-	WalletAddress     string
-	Bio               string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                     string
+	Name                   string
+	Email                  string
+	PasswordHash           string
+	Role                   UserRole
+	RequestedRole          UserRole
+	Status                 UserStatus
+	EmailVerified          bool
+	EmailOTPHash           string
+	EmailOTPExpiresAt      *time.Time
+	PasswordResetHash      string
+	PasswordResetExpiresAt *time.Time
+	TwoFactorEnabled       bool
+	TwoFactorMethod        TwoFactorMethod
+	TwoFactorSecret        string
+	KYCApproved            bool
+	DocumentID             string
+	Phone                  string
+	WalletAddress          string
+	Bio                    string
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 func NewUser(id, name, email, passwordHash string, now time.Time) (*User, error) {
